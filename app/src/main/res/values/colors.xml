@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="green_primary">#315D49</color>
+    <color name="green_dark">#274B3B</color>
+    <color name="green_soft">#E3EEE6</color>
+    <color name="bg_main">#F5F7F2</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="ink">#24372E</color>
+    <color name="muted">#859087</color>
+    <color name="line">#E8EDE5</color>
+    <color name="peach">#EAA276</color>
+    <color name="peach_soft">#FBEDE3</color>
+    <color name="danger">#BD625B</color>
+    <color name="launcher_background">#315D49</color>
+</resources>
