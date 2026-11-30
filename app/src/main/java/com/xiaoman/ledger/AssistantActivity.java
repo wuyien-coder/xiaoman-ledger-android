@@ -30,6 +30,7 @@ public class AssistantActivity extends AppCompatActivity {
     private Button send;
     private FinanceAgentClient agent;
     private boolean dataSharingConfirmed = false;
+    private static final int MAX_HISTORY_MESSAGES = 20;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -94,9 +95,9 @@ public class AssistantActivity extends AppCompatActivity {
             try {
                 String key = typedKey.isEmpty() ? settings.getApiKey() : typedKey;
                 if (!typedKey.isEmpty()) settings.save(endpoint, modelName, typedKey);
-                conversation.put(new JSONObject().put("role", "user").put("content", text));
+                addConversationMessage(new JSONObject().put("role", "user").put("content", text));
                 String answer = agent.ask(endpoint, modelName, key, conversation);
-                conversation.put(new JSONObject().put("role", "assistant").put("content", answer));
+                addConversationMessage(new JSONObject().put("role", "assistant").put("content", answer));
                 runOnUiThread(() -> {
                     append("小满", answer);
                     status.setText("分析完成 · 账本统计在本机读取");
@@ -111,6 +112,11 @@ public class AssistantActivity extends AppCompatActivity {
                 });
             }
         });
+    }
+
+    private void addConversationMessage(JSONObject message) throws Exception {
+        conversation.put(message);
+        while (conversation.length() > MAX_HISTORY_MESSAGES) conversation.remove(0);
     }
 
     private String friendlyError(Exception error) {
