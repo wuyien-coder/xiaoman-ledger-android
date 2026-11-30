@@ -57,21 +57,12 @@ public final class PendingBillStore extends SQLiteOpenHelper {
 
     public synchronized boolean stage(Transaction t, String stableKey, String accountLabel) {
         if (t == null || stableKey == null || stableKey.trim().isEmpty()) return false;
-        // Cross-source matching is safe only when a real merchant was extracted.
-        // Generic fallback labels would otherwise merge two unrelated purchases of the same amount.
-        String merchant = t.getMerchant() == null ? "" : t.getMerchant().trim();
-        boolean identifiableMerchant = !merchant.isEmpty()
-                && !"支付通知".equals(merchant) && !"短信账单".equals(merchant)
-                && !"银行短信".equals(merchant);
-        if (identifiableMerchant) {
-            try (Cursor duplicate = getReadableDatabase().rawQuery(
-                    "SELECT 1 FROM pending_bills WHERE status='pending' AND type=? AND ABS(amount-?)<0.01 "
-                            + "AND merchant=? AND timestamp BETWEEN ? AND ? LIMIT 1",
-                    new String[]{t.getType(), String.valueOf(t.getAmount()), merchant,
-                            String.valueOf(t.getTimestamp() - 300000L), String.valueOf(t.getTimestamp() + 300000L)})) {
-                if (duplicate.moveToFirst()) return false;
-            }
-        }
+        if (Double.isNaN(t.getAmount()) || Double.isInfinite(t.getAmount())
+                || t.getAmount() <= 0 || t.getAmount() > 100_000_000
+                || !(Transaction.TYPE_EXPENSE.equals(t.getType()) || Transaction.TYPE_INCOME.equals(t.getType()))
+                || t.getMerchant() == null || t.getCategory() == null) return false;
+        // Only stable source keys suppress duplicates. Similar-looking payments can be legitimate
+        // repeated purchases, so cross-source candidates remain visible for the user to review.
         ContentValues v = new ContentValues();
         v.put("amount", t.getAmount()); v.put("type", t.getType());
         v.put("merchant", t.getMerchant()); v.put("category", t.getCategory());
