@@ -14,7 +14,6 @@ import androidx.core.content.ContextCompat;
 
 import com.xiaoman.ledger.data.Prefs;
 import com.xiaoman.ledger.data.Transaction;
-import com.xiaoman.ledger.data.TransactionDbHelper;
 
 import java.security.MessageDigest;
 import java.util.concurrent.ExecutorService;
@@ -57,16 +56,17 @@ public final class Collector {
         Transaction transaction = BillParser.parse(body, Transaction.SOURCE_SMS, timestamp);
         if (transaction == null) return;
         transaction = withSourceKey(transaction, "sms:" + smsId);
-        TransactionDbHelper.getInstance(context).insert(transaction);
+        PendingBillStore.get(context).stage(transaction, "sms:" + smsId, "银行短信");
     }
 
     public void handleNotification(String packageName, String notificationKey, String text, long timestamp) {
-        if (!prefs.isConsentAccepted() || !prefs.isNotificationEnabled() || !isSupportedPackage(packageName)) return;
+        if (!prefs.isConsentAccepted() || !prefs.isNotificationEnabled() || !PaymentAppRegistry.supports(packageName)) return;
         Transaction transaction = BillParser.parse(text, Transaction.SOURCE_NOTIFICATION, timestamp);
         if (transaction == null) return;
         String key = notificationKey != null ? notificationKey : hash(text + timestamp);
         transaction = withSourceKey(transaction, "notification:" + packageName + ":" + key);
-        TransactionDbHelper.getInstance(context).insert(transaction);
+        PendingBillStore.get(context).stage(transaction, "notification:" + packageName + ":" + key,
+                PaymentAppRegistry.label(packageName));
     }
 
     public void scanSms(ScanCallback callback) {
@@ -99,7 +99,7 @@ public final class Collector {
                     Transaction transaction = BillParser.parse(body, Transaction.SOURCE_SMS, timestamp);
                     if (transaction == null) continue;
                     transaction = withSourceKey(transaction, "sms:" + smsId);
-                    if (TransactionDbHelper.getInstance(context).insert(transaction)) inserted++;
+                    if (PendingBillStore.get(context).stage(transaction, "sms:" + smsId, "银行短信")) inserted++;
                 }
                 prefs.setLastScanAt(System.currentTimeMillis());
             } catch (Exception exception) {
@@ -116,10 +116,6 @@ public final class Collector {
         return new Transaction(transaction.getAmount(), transaction.getType(), transaction.getMerchant(),
                 transaction.getCategory(), transaction.getTimestamp(), transaction.getSource(), sourceKey,
                 transaction.getAccount(), transaction.getNote());
-    }
-
-    private boolean isSupportedPackage(String packageName) {
-        return "com.tencent.mm".equals(packageName) || "com.eg.android.AlipayGphone".equals(packageName);
     }
 
     private String hash(String value) {
