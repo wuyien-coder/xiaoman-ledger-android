@@ -38,12 +38,16 @@ public final class AgentSettings {
     }
 
     public void save(String baseUrl, String model, String apiKey) throws Exception {
-        String normalizedUrl = baseUrl == null ? "" : baseUrl.trim();
+        String normalizedUrl = baseUrl == null ? "" : baseUrl.trim().replaceAll("/+$", "");
         String normalizedModel = model == null ? "" : model.trim();
         if (normalizedUrl.isEmpty() || normalizedModel.isEmpty()) {
             throw new IllegalArgumentException("请填写 API 地址和模型名称");
         }
         validateBaseUrl(normalizedUrl);
+        String previousUrl = getBaseUrl() == null ? "" : getBaseUrl().trim().replaceAll("/+$", "");
+        if (!normalizedUrl.equals(previousUrl) && (apiKey == null || apiKey.trim().isEmpty())) {
+            throw new IllegalArgumentException("更换模型服务地址后，请重新填写该服务对应的 API Key");
+        }
         SharedPreferences.Editor editor = prefs.edit()
                 .putString(KEY_BASE_URL, normalizedUrl)
                 .putString(KEY_MODEL, normalizedModel);
