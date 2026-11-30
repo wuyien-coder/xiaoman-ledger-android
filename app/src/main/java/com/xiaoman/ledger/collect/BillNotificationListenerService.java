@@ -1,23 +1,25 @@
 package com.xiaoman.ledger.collect;
 
 import android.app.Notification;
+import android.content.Context;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
-import com.xiaoman.ledger.data.Transaction;
 import com.xiaoman.ledger.data.Prefs;
+import com.xiaoman.ledger.data.Transaction;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Reads only explicitly allow-listed payment/commerce/banking notifications. */
 public class BillNotificationListenerService extends NotificationListenerService {
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null || sbn.getNotification() == null) return;
         String packageName = sbn.getPackageName();
-        Prefs prefs = new Prefs(this);
-        if (!prefs.isConsentAccepted() || !prefs.isNotificationEnabled()
-                || !PaymentAppRegistry.supports(packageName)) return;
-
         Bundle extras = sbn.getNotification().extras;
         if (extras == null) return;
         StringBuilder text = new StringBuilder();
@@ -25,13 +27,28 @@ public class BillNotificationListenerService extends NotificationListenerService
         append(text, extras.getCharSequence(Notification.EXTRA_TEXT));
         append(text, extras.getCharSequence(Notification.EXTRA_BIG_TEXT));
         String content = text.toString();
-        if (!looksLikeTransaction(content)) return;
+        String notificationKey = sbn.getKey();
+        long postTime = sbn.getPostTime();
+        Context appContext = getApplicationContext();
 
-        Transaction candidate = BillParser.parse(content, Transaction.SOURCE_NOTIFICATION, sbn.getPostTime());
-        if (candidate == null) return;
-        String stableKey = "notification:" + packageName + ":" + sbn.getKey()
-                + ":" + sbn.getPostTime() + ":" + Integer.toHexString(content.hashCode());
-        PendingBillStore.get(this).stage(candidate, stableKey, PaymentAppRegistry.label(packageName));
+        // Notification listener callbacks run on the main thread on modern Android versions.
+        // Parse and persist off the UI thread to avoid jank during bursts of notifications.
+        executor.execute(() -> {
+            Prefs prefs = new Prefs(appContext);
+            if (!prefs.isConsentAccepted() || !prefs.isNotificationEnabled()
+                    || !PaymentAppRegistry.supports(packageName) || !looksLikeTransaction(content)) return;
+            Transaction candidate = BillParser.parse(content, Transaction.SOURCE_NOTIFICATION, postTime);
+            if (candidate == null) return;
+            String stableKey = "notification:" + packageName + ":" + notificationKey
+                    + ":" + postTime + ":" + Integer.toHexString(content.hashCode());
+            PendingBillStore.get(appContext).stage(candidate, stableKey, PaymentAppRegistry.label(packageName));
+        });
+    }
+
+    @Override
+    public void onDestroy() {
+        executor.shutdownNow();
+        super.onDestroy();
     }
 
     private boolean looksLikeTransaction(String text) {
