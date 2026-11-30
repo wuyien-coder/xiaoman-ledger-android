@@ -140,6 +140,15 @@ public final class TransactionDbHelper extends SQLiteOpenHelper {
         return total;
     }
 
+    public boolean containsSourceKey(String sourceKey) {
+        if (sourceKey == null) return false;
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM transactions WHERE source_key = ? LIMIT 1",
+                new String[]{sourceKey})) {
+            return cursor.moveToFirst();
+        }
+    }
+
     public int count() {
         Cursor cursor = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM transactions", null);
         int count = cursor.moveToFirst() ? cursor.getInt(0) : 0;
