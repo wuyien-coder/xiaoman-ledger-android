@@ -112,7 +112,7 @@ public final class DomesticAppConnector {
         send.setType("text/csv");
         send.putExtra(Intent.EXTRA_SUBJECT, "小满记账账单");
         send.putExtra(Intent.EXTRA_STREAM, uri);
-        send.setClipData(android.content.ClipData.newUri(pm, "小满记账账单", uri));
+        send.setClipData(android.content.ClipData.newUri(activity.getContentResolver(), "小满记账账单", uri));
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         if (packageName != null) send.setPackage(packageName);
         return send;
