@@ -48,4 +48,9 @@ public class BillParserTest {
     public void ignoresMessageWithoutPaymentContext() {
         assertNull(BillParser.parse("您的账户余额为 1,234.56 元", Transaction.SOURCE_SMS, 5000L));
     }
+
+    @Test
+    public void ignoresTransferWithoutDirection() {
+        assertNull(BillParser.parse("转账 ¥100.00", Transaction.SOURCE_SMS, 6000L));
+    }
 }
