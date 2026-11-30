@@ -20,6 +20,9 @@ public class BillNotificationListenerService extends NotificationListenerService
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null || sbn.getNotification() == null) return;
         String packageName = sbn.getPackageName();
+        Prefs prefs = new Prefs(this);
+        if (!prefs.isConsentAccepted() || !prefs.isNotificationEnabled()
+                || !PaymentAppRegistry.supports(packageName)) return;
         Bundle extras = sbn.getNotification().extras;
         if (extras == null) return;
         StringBuilder text = new StringBuilder();
@@ -34,9 +37,9 @@ public class BillNotificationListenerService extends NotificationListenerService
         // Notification listener callbacks run on the main thread on modern Android versions.
         // Parse and persist off the UI thread to avoid jank during bursts of notifications.
         executor.execute(() -> {
-            Prefs prefs = new Prefs(appContext);
-            if (!prefs.isConsentAccepted() || !prefs.isNotificationEnabled()
-                    || !PaymentAppRegistry.supports(packageName) || !looksLikeTransaction(content)) return;
+            Prefs currentPrefs = new Prefs(appContext);
+            if (!currentPrefs.isConsentAccepted() || !currentPrefs.isNotificationEnabled()
+                    || !looksLikeTransaction(content)) return;
             Transaction candidate = BillParser.parse(content, Transaction.SOURCE_NOTIFICATION, postTime);
             if (candidate == null) return;
             String stableKey = "notification:" + packageName + ":" + notificationKey
