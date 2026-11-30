@@ -1,6 +1,8 @@
 package com.xiaoman.ledger;
 
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -57,6 +59,20 @@ public class AssistantActivity extends AppCompatActivity {
         send = findViewById(R.id.ai_send);
         baseUrl.setText(settings.getBaseUrl());
         model.setText(settings.getModel());
+        baseUrl.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable value) {
+                String current = normalizeEndpointForConsent(value.toString());
+                String saved = normalizeEndpointForConsent(settings.getBaseUrl());
+                if (!current.equals(saved)) {
+                    dataSharingConfirmed = false;
+                    consentedEndpoint = "";
+                    if (apiKey.length() > 0) apiKey.setText("");
+                    status.setText("服务地址已更改，请填写对应服务的 API Key，并重新确认数据共享");
+                }
+            }
+        });
         findViewById(R.id.ai_save).setOnClickListener(v -> saveSettings());
         send.setOnClickListener(v -> confirmAndSend());
         findViewById(R.id.ai_back).setOnClickListener(v -> finish());
