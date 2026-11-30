@@ -5,6 +5,7 @@ import android.content.Context;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import android.util.Log;
 
 import com.xiaoman.ledger.data.Prefs;
 import com.xiaoman.ledger.data.Transaction;
@@ -44,7 +45,11 @@ public class BillNotificationListenerService extends NotificationListenerService
             if (candidate == null) return;
             String stableKey = "notification:" + packageName + ":" + notificationKey
                     + ":" + postTime + ":" + Integer.toHexString(content.hashCode());
-            PendingBillStore.get(appContext).stage(candidate, stableKey, PaymentAppRegistry.label(packageName));
+            try {
+                PendingBillStore.get(appContext).stage(candidate, stableKey, PaymentAppRegistry.label(packageName));
+            } catch (RuntimeException exception) {
+                Log.w("XiaomanNotification", "Unable to stage notification bill candidate", exception);
+            }
         });
     }
 
