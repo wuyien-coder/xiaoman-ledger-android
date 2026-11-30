@@ -55,8 +55,9 @@ public final class Collector {
         if (!prefs.isConsentAccepted() || !prefs.isSmsEnabled() || !hasSmsPermission()) return;
         Transaction transaction = BillParser.parse(body, Transaction.SOURCE_SMS, timestamp);
         if (transaction == null) return;
-        transaction = withSourceKey(transaction, "sms:" + smsId);
-        PendingBillStore.get(context).stage(transaction, "sms:" + smsId, "银行短信");
+        String stableKey = SmsIdentity.stableKey(timestamp, body);
+        transaction = withSourceKey(transaction, stableKey);
+        PendingBillStore.get(context).stage(transaction, stableKey, "银行短信");
     }
 
     public void handleNotification(String packageName, String notificationKey, String text, long timestamp) {
@@ -93,13 +94,13 @@ public final class Collector {
                 if (cursor == null) throw new IllegalStateException("无法读取系统短信");
                 while (cursor.moveToNext() && scanned < 500) {
                     scanned++;
-                    String smsId = cursor.getString(0);
                     String body = cursor.getString(1);
                     long timestamp = cursor.getLong(2);
                     Transaction transaction = BillParser.parse(body, Transaction.SOURCE_SMS, timestamp);
                     if (transaction == null) continue;
-                    transaction = withSourceKey(transaction, "sms:" + smsId);
-                    if (PendingBillStore.get(context).stage(transaction, "sms:" + smsId, "银行短信")) inserted++;
+                    String stableKey = SmsIdentity.stableKey(timestamp, body);
+                    transaction = withSourceKey(transaction, stableKey);
+                    if (PendingBillStore.get(context).stage(transaction, stableKey, "银行短信")) inserted++;
                 }
                 prefs.setLastScanAt(System.currentTimeMillis());
             } catch (Exception exception) {
