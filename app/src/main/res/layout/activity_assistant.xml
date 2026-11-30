@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F6F8F5"
+    android:orientation="vertical"
+    android:padding="18dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/ai_back"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="返回" />
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="小满智能助理"
+            android:textColor="#183B2B"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="连接你的模型 · 支持 OpenAI 兼容接口"
+        android:textColor="#668071"
+        android:textSize="13sp" />
+
+    <EditText
+        android:id="@+id/ai_base_url"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="10dp"
+        android:hint="API Base URL，例如 https://api.openai.com/v1"
+        android:inputType="textUri"
+        android:singleLine="true"
+        android:textSize="13sp" />
+
+    <EditText
+        android:id="@+id/ai_model"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="模型名称，例如 gpt-4o-mini / deepseek-chat"
+        android:singleLine="true"
+        android:textSize="13sp" />
+
+    <EditText
+        android:id="@+id/ai_api_key"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="API Key（留空则使用已保存密钥）"
+        android:inputType="textPassword"
+        android:singleLine="true"
+        android:textSize="13sp" />
+
+    <Button
+        android:id="@+id/ai_save"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="保存模型配置" />
+
+    <TextView
+        android:id="@+id/ai_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="4dp"
+        android:text="账本数据默认保留在本机"
+        android:textColor="#668071"
+        android:textSize="12sp" />
+
+    <ScrollView
+        android:id="@+id/ai_chat_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1"
+        android:background="#FFFFFF"
+        android:padding="14dp">
+        <TextView
+            android:id="@+id/ai_chat"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingExtra="5dp"
+            android:textColor="#26382E"
+            android:textSize="15sp" />
+    </ScrollView>
+
+    <EditText
+        android:id="@+id/ai_question"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:hint="试试：帮我分析本月支出结构"
+        android:minHeight="52dp"
+        android:maxLines="3"
+        android:inputType="textCapSentences|textMultiLine"
+        android:padding="12dp" />
+
+    <Button
+        android:id="@+id/ai_send"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="发送给小满" />
+</LinearLayout>
