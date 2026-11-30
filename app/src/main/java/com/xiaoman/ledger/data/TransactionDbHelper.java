@@ -49,6 +49,13 @@ public final class TransactionDbHelper extends SQLiteOpenHelper {
     }
 
     public synchronized boolean insert(Transaction transaction) {
+        if (transaction == null || Double.isNaN(transaction.getAmount())
+                || Double.isInfinite(transaction.getAmount()) || transaction.getAmount() <= 0
+                || transaction.getAmount() > 100_000_000
+                || !(Transaction.TYPE_EXPENSE.equals(transaction.getType())
+                || Transaction.TYPE_INCOME.equals(transaction.getType()))
+                || isBlank(transaction.getMerchant()) || isBlank(transaction.getCategory())
+                || isBlank(transaction.getSource()) || isBlank(transaction.getSourceKey())) return false;
         SQLiteDatabase db = getWritableDatabase();
         Cursor existing = db.rawQuery("SELECT 1 FROM transactions WHERE source_key = ? LIMIT 1",
                 new String[]{transaction.getSourceKey()});
@@ -171,7 +178,7 @@ public final class TransactionDbHelper extends SQLiteOpenHelper {
         );
     }
 
-    private String join(List<String> values) {
+    private boolean isBlank(String value) {\n        return value == null || value.trim().isEmpty();\n    }\n\n    private String join(List<String> values) {
         return android.text.TextUtils.join(" AND ", values);
     }
 }
