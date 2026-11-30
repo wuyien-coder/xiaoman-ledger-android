@@ -16,18 +16,15 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 
-/** OpenAI-compatible tool-calling agent. Model requests are sent only after the user taps Send. */
+/** OpenAI-compatible agent with bounded, allow-listed local function calling. */
 public final class FinanceAgentClient {
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
     private final OkHttpClient http;
     private final FinanceTools tools;
 
     public FinanceAgentClient(Context context) {
-        http = new OkHttpClient.Builder()
-                .connectTimeout(20, TimeUnit.SECONDS)
-                .readTimeout(60, TimeUnit.SECONDS)
-                .writeTimeout(30, TimeUnit.SECONDS)
-                .build();
+        http = new OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).build();
         tools = new FinanceTools(context.getApplicationContext());
     }
 
@@ -37,32 +34,27 @@ public final class FinanceAgentClient {
         JSONArray messages = new JSONArray();
         messages.put(new JSONObject().put("role", "system").put("content",
                 "你是小满记账的智能财务助理。用中文回答，语气友好、简洁、具体。"
-                + "只能根据用户提供的信息和本地统计工具返回的数据分析，不得编造金额或账单。"
-                + "先解释数据口径；不要把记账建议说成专业投资或税务意见。"
-                + "默认只使用月度汇总和分类汇总，不索取或输出不必要的个人信息。"
+                + "只能根据用户提供的信息和本地工具返回的数据分析，不得编造金额或账单。"
+                + "账单查询、统计、记忆操作必须调用对应工具，不可猜测。"
+                + "只有用户明确要求‘记住’某个非敏感偏好时才调用 remember_preference；"
+                + "只有用户明确要求查看记忆时才调用 list_memories；只有用户明确要求忘记时才调用 forget_memory。"
+                + "禁止保存密码、API Key、账号、支付凭证及敏感个人信息。"
+                + "任何写入正式账本的操作都必须由用户在 App 界面确认；本 Agent 当前没有直接写入正式账本的工具。"
                 + "本地账本数据仅在用户主动发送问题后，按需通过工具查询。\n"
-                + tools.localSnapshot()));
+                + tools.localSnapshot() + "\n" + tools.memoryContext()));
         for (int i = 0; i < conversation.length(); i++) messages.put(conversation.getJSONObject(i));
 
-        for (int round = 0; round < 4; round++) {
-            JSONObject payload = new JSONObject()
-                    .put("model", model)
-                    .put("messages", messages)
-                    .put("tools", tools.definitions())
-                    .put("tool_choice", "auto")
-                    .put("temperature", 0.3);
-            String url = normalizeEndpoint(baseUrl);
-            Request request = new Request.Builder().url(url)
+        for (int round = 0; round < 5; round++) {
+            JSONObject payload = new JSONObject().put("model", model).put("messages", messages)
+                    .put("tools", tools.definitions()).put("tool_choice", "auto").put("temperature", 0.3);
+            Request request = new Request.Builder().url(normalizeEndpoint(baseUrl))
                     .header("Authorization", "Bearer " + apiKey.trim())
                     .header("Content-Type", "application/json")
                     .post(RequestBody.create(payload.toString(), JSON)).build();
             try (Response response = http.newCall(request).execute()) {
                 String body = response.body() == null ? "" : response.body().string();
-                if (!response.isSuccessful()) {
-                    throw new IOException("模型服务返回 HTTP " + response.code() + "：" + shortError(body));
-                }
-                JSONObject root = new JSONObject(body);
-                JSONObject message = root.getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+                if (!response.isSuccessful()) throw new IOException("模型服务返回 HTTP " + response.code() + "：" + shortError(body));
+                JSONObject message = new JSONObject(body).getJSONArray("choices").getJSONObject(0).getJSONObject("message");
                 JSONArray calls = message.optJSONArray("tool_calls");
                 if (calls == null || calls.length() == 0) {
                     String answer = message.optString("content", "").trim();
@@ -71,14 +63,24 @@ public final class FinanceAgentClient {
                 messages.put(message);
                 for (int j = 0; j < calls.length(); j++) {
                     JSONObject call = calls.getJSONObject(j);
-                    JSONObject function = call.getJSONObject("function");
-                    String result = tools.call(function.getString("name"), function.optString("arguments", "{}"));
+                    String result;
+                    try {
+                        JSONObject function = call.getJSONObject("function");
+                        result = tools.call(function.getString("name"), function.optString("arguments", "{}"));
+                    } catch (Exception toolError) {
+                        result = new JSONObject().put("error", safeToolError(toolError)).toString();
+                    }
                     messages.put(new JSONObject().put("role", "tool")
                             .put("tool_call_id", call.getString("id")).put("content", result));
                 }
             }
         }
-        return "本次分析调用了多轮本地统计工具仍未完成，请缩小问题范围后重试。";
+        return "本次任务已达到工具调用轮数上限。请缩小问题范围后重试。";
+    }
+
+    private String safeToolError(Exception error) {
+        String message = error.getMessage();
+        return message == null || message.trim().isEmpty() ? "工具参数无效或执行失败" : message;
     }
 
     private String normalizeEndpoint(String baseUrl) {
@@ -92,8 +94,7 @@ public final class FinanceAgentClient {
         } catch (URISyntaxException exception) {
             throw new IllegalArgumentException("模型服务地址格式无效", exception);
         }
-        if (value.endsWith("/chat/completions")) return value;
-        return value + "/chat/completions";
+        return value.endsWith("/chat/completions") ? value : value + "/chat/completions";
     }
 
     private String shortError(String body) {
