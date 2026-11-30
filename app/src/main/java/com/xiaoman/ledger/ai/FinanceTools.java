@@ -92,15 +92,18 @@ public final class FinanceTools {
 
     private Calendar parseMonth(String value) {
         Calendar result = Calendar.getInstance();
-        if (value != null && value.matches("\\d{4}-\\d{2}")) {
-            String[] parts = value.split("-");
-            int year = Integer.parseInt(parts[0]);
-            int month = Integer.parseInt(parts[1]);
-            if (month >= 1 && month <= 12) {
-                result.set(year, month - 1, 1, 0, 0, 0);
-                result.set(Calendar.MILLISECOND, 0);
-            }
+        if (value == null || value.trim().isEmpty()) return result;
+        if (!value.matches("\\d{4}-\\d{2}")) {
+            throw new IllegalArgumentException("月份格式应为 YYYY-MM，例如 2026-11");
         }
+        String[] parts = value.split("-");
+        int year = Integer.parseInt(parts[0]);
+        int month = Integer.parseInt(parts[1]);
+        if (month < 1 || month > 12) {
+            throw new IllegalArgumentException("月份必须在 01 到 12 之间");
+        }
+        result.set(year, month - 1, 1, 0, 0, 0);
+        result.set(Calendar.MILLISECOND, 0);
         return result;
     }
 
