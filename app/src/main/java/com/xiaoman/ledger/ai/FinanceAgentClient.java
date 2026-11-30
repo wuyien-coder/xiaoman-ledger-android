@@ -5,7 +5,9 @@ import android.content.Context;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.IOException;\nimport java.net.URI;\nimport java.net.URISyntaxException;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.MediaType;
@@ -38,7 +40,8 @@ public final class FinanceAgentClient {
                 + "只能根据用户提供的信息和本地统计工具返回的数据分析，不得编造金额或账单。"
                 + "先解释数据口径；不要把记账建议说成专业投资或税务意见。"
                 + "默认只使用月度汇总和分类汇总，不索取或输出不必要的个人信息。"
-                + "本地账本数据仅在用户主动发送问题后，按需通过工具查询。\n"
+                + "本地账本数据仅在用户主动发送问题后，按需通过工具查询。
+"
                 + tools.localSnapshot()));
         for (int i = 0; i < conversation.length(); i++) messages.put(conversation.getJSONObject(i));
 
