@@ -178,7 +178,11 @@ public final class TransactionDbHelper extends SQLiteOpenHelper {
         );
     }
 
-    private boolean isBlank(String value) {\n        return value == null || value.trim().isEmpty();\n    }\n\n    private String join(List<String> values) {
+    private boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
+    private String join(List<String> values) {
         return android.text.TextUtils.join(" AND ", values);
     }
 }
