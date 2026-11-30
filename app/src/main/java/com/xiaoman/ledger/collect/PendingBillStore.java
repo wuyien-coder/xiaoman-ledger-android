@@ -95,7 +95,10 @@ public final class PendingBillStore extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         Candidate candidate = find(db, id);
         if (candidate == null) return false;
-        if (!TransactionDbHelper.getInstance(context).insert(candidate.toTransaction())) return false;
+        TransactionDbHelper ledger = TransactionDbHelper.getInstance(context);
+        boolean inserted = ledger.insert(candidate.toTransaction());
+        // Recover safely if the app was interrupted after ledger insert but before queue status update.
+        if (!inserted && !ledger.containsSourceKey(candidate.sourceKey)) return false;
         ContentValues values = new ContentValues();
         values.put("status", "confirmed");
         return db.update("pending_bills", values, "_id = ? AND status = 'pending'",
