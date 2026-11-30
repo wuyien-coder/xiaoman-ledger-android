@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.provider.Telephony;
+import android.util.Log;
 
 import com.xiaoman.ledger.data.Prefs;
 import com.xiaoman.ledger.data.Transaction;
@@ -40,6 +41,8 @@ public class SmsReceiver extends BroadcastReceiver {
                 if (candidate == null) return;
                 String key = SmsIdentity.stableKey(timestamp, raw);
                 PendingBillStore.get(appContext).stage(candidate, key, "银行短信");
+            } catch (RuntimeException exception) {
+                Log.w("XiaomanSmsReceiver", "Unable to stage SMS bill candidate", exception);
             } finally {
                 pendingResult.finish();
             }
