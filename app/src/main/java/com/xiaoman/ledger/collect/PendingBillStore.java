@@ -109,6 +109,10 @@ public final class PendingBillStore extends SQLiteOpenHelper {
         }
     }
 
+    public synchronized void clearAll() {
+        getWritableDatabase().delete("pending_bills", null, null);
+    }
+
     private Candidate find(SQLiteDatabase db, long id) {
         try (Cursor c = db.query("pending_bills", null, "_id=? AND status='pending'",
                 new String[]{String.valueOf(id)}, null, null, null)) {
