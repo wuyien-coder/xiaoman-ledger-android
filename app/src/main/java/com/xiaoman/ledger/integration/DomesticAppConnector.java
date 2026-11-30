@@ -50,14 +50,17 @@ public final class DomesticAppConnector {
     public void showConnectorPicker() {
         List<Target> installed = new ArrayList<>();
         for (Target target : targets) {
-            Intent probe = shareIntent(createExportFile(), target.packageName);
-            if (probe.resolveActivity(pm) != null) installed.add(target);
+            try {
+                pm.getPackageInfo(target.packageName, 0);
+                installed.add(target);
+            } catch (PackageManager.NameNotFoundException ignored) { }
         }
         String[] labels = new String[installed.size() + 1];
         labels[0] = "系统分享面板（选择其他应用）";
         for (int i = 0; i < installed.size(); i++) labels[i + 1] = installed.get(i).label;
         new AlertDialog.Builder(activity).setTitle("连接国内应用 · 导出账单")
-                .setMessage("导出前请确认接收应用可信。账单只在你选择后分享，不会自动上传。")
+                .setMessage("可发送到已安装的微信、QQ、支付宝、WPS、飞书、钉钉、企业微信、百度网盘或夸克。"
+                        + "实际能否接收 CSV 取决于目标应用支持的分享类型。账单只在你选择后分享，不会自动上传。")
                 .setItems(labels, (dialog, which) -> {
                     try {
                         File file = createExportFile();

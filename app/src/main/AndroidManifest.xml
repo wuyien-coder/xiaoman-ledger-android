@@ -3,20 +3,7 @@
 
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
-    <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
-
-    <queries>
-        <package android:name="com.tencent.mm" />
-        <package android:name="com.tencent.mobileqq" />
-        <package android:name="com.eg.android.AlipayGphone" />
-        <package android:name="cn.wps.moffice_eng" />
-        <package android:name="com.ss.android.lark" />
-        <package android:name="com.alibaba.android.rimet" />
-        <package android:name="com.tencent.wework" />
-        <package android:name="com.baidu.netdisk" />
-        <package android:name="com.quark.browser" />
-    </queries>
 
     <application
         android:allowBackup="false"
@@ -26,20 +13,9 @@
         android:theme="@style/Theme.XiaomanLedger"
         android:usesCleartextTraffic="false">
 
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
-
-        <activity android:name=".PendingBillsActivity" android:exported="false" />
-        <activity android:name=".AssistantActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -67,7 +43,8 @@
             </intent-filter>
             <meta-data
                 android:name="android.service.notification.default_filter_types"
-                android:value="alerting|silent" />
+                android:value="1,2" />
         </service>
     </application>
+
 </manifest>

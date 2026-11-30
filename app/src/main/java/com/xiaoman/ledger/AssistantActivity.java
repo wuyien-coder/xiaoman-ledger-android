@@ -4,6 +4,8 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ScrollView;
@@ -17,7 +19,9 @@ import com.xiaoman.ledger.ai.AgentMemoryStore;
 import com.xiaoman.ledger.ai.AgentSessionStore;
 import com.xiaoman.ledger.ai.AgentSettings;
 import com.xiaoman.ledger.ai.FinanceAgentClient;
-import com.xiaoman.ledger.integration.ExternalAppConnector;
+import com.xiaoman.ledger.ai.FinanceTools;
+import com.xiaoman.ledger.integration.DomesticAppConnector;
+import com.xiaoman.ledger.ui.FinanceChartView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -35,6 +39,7 @@ public class AssistantActivity extends AppCompatActivity {
     private TextView chat, status;
     private ScrollView chatScroll;
     private Button send;
+    private FinanceChartView chart;
     private FinanceAgentClient agent;
     private boolean dataSharingConfirmed = false;
     private String consentedEndpoint = "";
@@ -62,6 +67,7 @@ public class AssistantActivity extends AppCompatActivity {
         chat = findViewById(R.id.ai_chat);
         status = findViewById(R.id.ai_status);
         chatScroll = findViewById(R.id.ai_chat_scroll);
+        chart = findViewById(R.id.ai_chart);
         send = findViewById(R.id.ai_send);
         baseUrl.setText(settings.getBaseUrl());
         model.setText(settings.getModel());
@@ -84,17 +90,62 @@ public class AssistantActivity extends AppCompatActivity {
         send.setOnClickListener(v -> confirmAndSend());
         findViewById(R.id.ai_back).setOnClickListener(v -> finish());
         findViewById(R.id.ai_memory).setOnClickListener(v -> showMemoryManager());
-        findViewById(R.id.ai_export).setOnClickListener(v -> {
-            try {
-                new ExternalAppConnector(this).shareLedgerCsv();
-            } catch (Exception error) {
-                Toast.makeText(this, "无法打开分享应用：" + error.getMessage(), Toast.LENGTH_LONG).show();
-            }
-        });
+        findViewById(R.id.ai_budget).setOnClickListener(v -> showBudgetEditor());
+        findViewById(R.id.ai_export).setOnClickListener(v -> new DomesticAppConnector(this).showConnectorPicker());
+        findViewById(R.id.ai_new_chat).setOnClickListener(v -> clearConversation());
+        findViewById(R.id.ai_prompt_trend).setOnClickListener(v -> setPrompt("分析近 6 个月支出趋势，生成折线图并解释变化。"));
+        findViewById(R.id.ai_prompt_category).setOnClickListener(v -> setPrompt("分析本月支出分类占比，生成饼图并指出主要支出类别。"));
+        findViewById(R.id.ai_prompt_compare).setOnClickListener(v -> setPrompt("对比上个月和本月的收入、支出与结余，解释变化。"));
+        findViewById(R.id.ai_prompt_merchant).setOnClickListener(v -> setPrompt("统计本月消费金额最高的商户，生成排行图。"));
         if (conversation.length() == 0) {
-            append("小满", "你好，我是小满的智能财务助理。现在支持本地账单查询、分类统计、最近账单、长期偏好记忆和第三方表格分享。你可以说“记住我每月餐饮预算是 1200 元”。");
+            append("小满", "你好，我是小满财务智能体。你可以和我连续交流，也可以点上方快捷问题分析支出趋势、分类占比和月度变化。我会调用本地账本工具计算数据，再生成图表。");
         }
         status.setText("任务状态：" + sessions.getTaskStatus() + " · 对话保存在本机");
+    }
+
+    private void setPrompt(String value) {
+        question.setText(value);
+        question.setSelection(question.length());
+        question.requestFocus();
+    }
+
+    private void clearConversation() {
+        new AlertDialog.Builder(this).setTitle("开启新对话？")
+                .setMessage("将清除本机保存的最近对话，不会删除账单和长期记忆。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("开启", (dialog, which) -> {
+                    while (conversation.length() > 0) conversation.remove(0);
+                    sessions.clear();
+                    chat.setText("");
+                    chart.clearChart();
+                    append("小满", "新对话已开启。你的账本和长期记忆仍然保留。");
+                    status.setText("任务状态：空闲 · 已开启新对话");
+                }).show();
+    }
+
+    private void showBudgetEditor() {
+        EditText amount = new EditText(this);
+        amount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        amount.setHint("输入每月总支出预算，例如 5000");
+        amount.setSingleLine(true);
+        int pad = (int)(18 * getResources().getDisplayMetrics().density);
+        amount.setPadding(pad, pad, pad, pad);
+        new AlertDialog.Builder(this).setTitle("设置每月总预算")
+                .setMessage("预算只保存在本机，用于计算预算执行率。输入 0 可清除预算。")
+                .setView(amount)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", (dialog, which) -> {
+                    try {
+                        String raw = amount.getText().toString().trim();
+                        if (raw.isEmpty()) throw new IllegalArgumentException("请输入预算金额");
+                        double value = Double.parseDouble(raw);
+                        FinanceTools.saveMonthlyBudget(this, value);
+                        Toast.makeText(this, value <= 0 ? "已清除月预算" : "月预算已保存", Toast.LENGTH_SHORT).show();
+                    } catch (Exception error) {
+                        Toast.makeText(this, error.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                }).show();
     }
 
     private void restoreConversation() {
@@ -166,7 +217,7 @@ public class AssistantActivity extends AppCompatActivity {
         String endpoint = normalizeEndpointForConsent(baseUrl.getText().toString());
         if (!endpoint.equals(normalizeEndpointForConsent(settings.getBaseUrl()))
                 && apiKey.getText().toString().trim().isEmpty()) {
-            apiKey.setError("更换模型服务地址后，请先填写该服务对应的 API Key");
+            apiKey.setError("更换模型服务地址后，请先填写该服务的 API Key");
             return;
         }
         if (dataSharingConfirmed && endpoint.equals(consentedEndpoint)) {
@@ -175,9 +226,9 @@ public class AssistantActivity extends AppCompatActivity {
         }
         new AlertDialog.Builder(this).setTitle("确认向模型服务发送数据")
                 .setMessage("本次服务地址：\n" + endpoint
-                        + "\n\n为了回答记账问题，小满会向该服务发送本次问题、最近对话上下文，以及本月收入、支出、结余和账单笔数汇总。"
-                        + "本地记忆会用于生成个性化上下文。分类和最近账单仅在模型调用对应工具时按需返回。"
-                        + "账单明细不会自动批量上传。第三方服务商可能按其隐私政策处理收到的数据。是否继续？")
+                        + "\n\n将发送本次问题、最近对话、本月收支汇总和本地记忆。"
+                        + "分类、账单检索和图表所需数据仅在调用本地工具时按需返回。"
+                        + "数据会交由你配置的模型服务商处理，请确认服务商及其隐私政策。是否继续？")
                 .setNegativeButton("暂不发送", (dialog, which) -> { })
                 .setPositiveButton("同意并继续", (dialog, which) -> {
                     dataSharingConfirmed = true;
@@ -198,14 +249,14 @@ public class AssistantActivity extends AppCompatActivity {
         String typedKey = apiKey.getText().toString().trim();
         if (typedKey.isEmpty() && !normalizeEndpointForConsent(endpoint)
                 .equals(normalizeEndpointForConsent(settings.getBaseUrl()))) {
-            apiKey.setError("更换模型服务地址后，请填写该服务对应的 API Key");
-            Toast.makeText(this, "为避免把旧服务商密钥发送到新地址，请填写新 API Key", Toast.LENGTH_LONG).show();
+            apiKey.setError("更换模型服务地址后，请先填写该服务的 API Key");
+            Toast.makeText(this, "请填写新服务商 API Key", Toast.LENGTH_LONG).show();
             return;
         }
         append("我", text);
         question.setText("");
         send.setEnabled(false);
-        status.setText("任务状态：运行中 · 正在调用模型和本地工具");
+        status.setText("任务状态：运行中 · 正在分析账本并调用工具");
         sessions.setTaskStatus("running");
         executor.execute(() -> {
             try {
@@ -214,7 +265,8 @@ public class AssistantActivity extends AppCompatActivity {
                 JSONArray requestHistory = new JSONArray();
                 for (int i = 0; i < conversation.length(); i++) requestHistory.put(conversation.getJSONObject(i));
                 requestHistory.put(new JSONObject().put("role", "user").put("content", text));
-                String answer = agent.ask(endpoint, modelName, key, requestHistory);
+                FinanceAgentClient.AgentResult result = agent.askDetailed(endpoint, modelName, key, requestHistory);
+                String answer = result.answer;
                 sessions.appendPair(text, answer);
                 conversation.put(new JSONObject().put("role", "user").put("content", text));
                 conversation.put(new JSONObject().put("role", "assistant").put("content", answer));
@@ -226,7 +278,9 @@ public class AssistantActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     append("小满", answer);
-                    status.setText("任务状态：已完成 · 记忆和对话保存在本机");
+                    if (result.charts.length() > 0) chart.setChart(result.charts.optJSONObject(result.charts.length() - 1));
+                    else chart.clearChart();
+                    status.setText("任务状态：已完成 · 本地数据分析完成");
                     send.setEnabled(true);
                     apiKey.setText("");
                 });

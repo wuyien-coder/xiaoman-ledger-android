@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#F6F8F5"
     android:orientation="vertical"
-    android:padding="18dp">
+    android:padding="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -21,52 +22,69 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:gravity="center"
-            android:text="小满智能助理"
+            android:text="小满财务智能体"
             android:textColor="#183B2B"
             android:textSize="20sp"
             android:textStyle="bold" />
+        <Button
+            android:id="@+id/ai_new_chat"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="新对话" />
     </LinearLayout>
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="长期记忆 · Function Calling · 本地状态 · 第三方连接"
+        android:layout_marginTop="4dp"
+        android:text="会分析、会画图、能记忆，也能连接常用办公应用"
         android:textColor="#668071"
         android:textSize="13sp" />
 
-    <EditText
-        android:id="@+id/ai_base_url"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="10dp"
-        android:hint="API Base URL，例如 https://api.openai.com/v1"
-        android:inputType="textUri"
-        android:singleLine="true"
-        android:textSize="13sp" />
-
-    <EditText
-        android:id="@+id/ai_model"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:hint="模型名称，例如 gpt-4o-mini / deepseek-chat"
-        android:singleLine="true"
-        android:textSize="13sp" />
-
-    <EditText
-        android:id="@+id/ai_api_key"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:hint="API Key（留空则使用已保存密钥）"
-        android:inputType="textPassword"
-        android:singleLine="true"
-        android:textSize="13sp" />
-
-    <Button
-        android:id="@+id/ai_save"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="保存模型配置" />
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+        <EditText
+            android:id="@+id/ai_base_url"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_weight="1"
+            android:hint="模型服务 HTTPS Base URL"
+            android:inputType="textUri"
+            android:singleLine="true"
+            android:textSize="12sp" />
+        <EditText
+            android:id="@+id/ai_model"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:hint="模型名称"
+            android:singleLine="true"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <EditText
+            android:id="@+id/ai_api_key"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:hint="API Key"
+            android:inputType="textPassword"
+            android:singleLine="true"
+            android:textSize="12sp" />
+        <Button
+            android:id="@+id/ai_save"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="保存配置" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -79,53 +97,98 @@
             android:layout_weight="1"
             android:text="记忆管理" />
         <Button
+            android:id="@+id/ai_budget"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="月预算" />
+        <Button
             android:id="@+id/ai_export"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="连接表格 / 云盘" />
+            android:text="连接国内应用" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/ai_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="4dp"
+        android:padding="3dp"
         android:text="账本数据默认保留在本机"
         android:textColor="#668071"
-        android:textSize="12sp" />
+        android:textSize="11sp" />
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none">
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <Button
+                android:id="@+id/ai_prompt_trend"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="近半年趋势" />
+            <Button
+                android:id="@+id/ai_prompt_category"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="支出分类" />
+            <Button
+                android:id="@+id/ai_prompt_compare"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="月度对比" />
+            <Button
+                android:id="@+id/ai_prompt_merchant"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="高消费商户" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <com.xiaoman.ledger.ui.FinanceChartView
+        android:id="@+id/ai_chart"
+        android:layout_width="match_parent"
+        android:layout_height="220dp"
+        android:layout_marginTop="4dp"
+        android:background="#FFFFFF"
+        android:visibility="gone" />
 
     <ScrollView
         android:id="@+id/ai_chat_scroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:layout_weight="1"
         android:background="#FFFFFF"
-        android:padding="14dp">
+        android:padding="12dp">
         <TextView
             android:id="@+id/ai_chat"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:lineSpacingExtra="5dp"
             android:textColor="#26382E"
-            android:textSize="15sp" />
+            android:textSize="14sp" />
     </ScrollView>
 
     <EditText
         android:id="@+id/ai_question"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:hint="试试：记住我每月餐饮预算是 1200 元"
-        android:minHeight="52dp"
+        android:layout_marginTop="8dp"
+        android:hint="和小满聊聊：这个月钱主要花在哪里？"
+        android:minHeight="50dp"
         android:maxLines="3"
         android:inputType="textCapSentences|textMultiLine"
-        android:padding="12dp" />
+        android:padding="10dp" />
 
     <Button
         android:id="@+id/ai_send"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="发送给小满" />
+        android:text="发送 · 开始分析" />
 </LinearLayout>

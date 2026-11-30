@@ -16,11 +16,20 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 
-/** OpenAI-compatible agent with bounded, allow-listed local function calling. */
+/** OpenAI-compatible agent with bounded, allow-listed local function calling and chart payloads. */
 public final class FinanceAgentClient {
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
     private final OkHttpClient http;
     private final FinanceTools tools;
+
+    public static final class AgentResult {
+        public final String answer;
+        public final JSONArray charts;
+        public AgentResult(String answer, JSONArray charts) {
+            this.answer = answer;
+            this.charts = charts;
+        }
+    }
 
     public FinanceAgentClient(Context context) {
         http = new OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS)
@@ -29,22 +38,32 @@ public final class FinanceAgentClient {
     }
 
     public String ask(String baseUrl, String model, String apiKey, JSONArray conversation) throws Exception {
+        return askDetailed(baseUrl, model, apiKey, conversation).answer;
+    }
+
+    public AgentResult askDetailed(String baseUrl, String model, String apiKey, JSONArray conversation) throws Exception {
         if (apiKey == null || apiKey.trim().isEmpty()) throw new IllegalArgumentException("请先配置 API Key");
         if (model == null || model.trim().isEmpty()) throw new IllegalArgumentException("请填写模型名称");
         JSONArray messages = new JSONArray();
+        JSONArray charts = new JSONArray();
         messages.put(new JSONObject().put("role", "system").put("content",
                 "你是小满记账的智能财务助理。用中文回答，语气友好、简洁、具体。"
                 + "只能根据用户提供的信息和本地工具返回的数据分析，不得编造金额或账单。"
-                + "账单查询、统计、记忆操作必须调用对应工具，不可猜测。"
+                + "账单查询、统计、图表、预算和记忆操作必须调用对应工具，不可猜测。"
+                + "用户要求趋势图时调用 get_spending_trend；要求每日趋势时调用 get_daily_spending；"
+                + "要求分类占比时调用 get_top_categories；要求商户排行时调用 get_top_merchants。"
+                + "工具返回的 chart_type/labels/values 会在 App 中绘制图表；请解释图表含义，不要重新编造数据。"
+                + "比较月份使用 compare_months；查找具体消费使用 search_transactions。"
                 + "只有用户明确要求‘记住’某个非敏感偏好时才调用 remember_preference；"
                 + "只有用户明确要求查看记忆时才调用 list_memories；只有用户明确要求忘记时才调用 forget_memory。"
                 + "禁止保存密码、API Key、账号、支付凭证及敏感个人信息。"
                 + "任何写入正式账本的操作都必须由用户在 App 界面确认；本 Agent 当前没有直接写入正式账本的工具。"
+                + "预算工具只读取设置，不得声称可以自动修改预算。"
                 + "本地账本数据仅在用户主动发送问题后，按需通过工具查询。\n"
                 + tools.localSnapshot() + "\n" + tools.memoryContext()));
         for (int i = 0; i < conversation.length(); i++) messages.put(conversation.getJSONObject(i));
 
-        for (int round = 0; round < 5; round++) {
+        for (int round = 0; round < 6; round++) {
             JSONObject payload = new JSONObject().put("model", model).put("messages", messages)
                     .put("tools", tools.definitions()).put("tool_choice", "auto").put("temperature", 0.3);
             Request request = new Request.Builder().url(normalizeEndpoint(baseUrl))
@@ -58,7 +77,7 @@ public final class FinanceAgentClient {
                 JSONArray calls = message.optJSONArray("tool_calls");
                 if (calls == null || calls.length() == 0) {
                     String answer = message.optString("content", "").trim();
-                    return answer.isEmpty() ? "模型没有返回文本，请换一种问法。" : answer;
+                    return new AgentResult(answer.isEmpty() ? "模型没有返回文本，请换一种问法。" : answer, charts);
                 }
                 messages.put(message);
                 for (int j = 0; j < calls.length(); j++) {
@@ -67,6 +86,10 @@ public final class FinanceAgentClient {
                     try {
                         JSONObject function = call.getJSONObject("function");
                         result = tools.call(function.getString("name"), function.optString("arguments", "{}"));
+                        JSONObject parsed = new JSONObject(result);
+                        if (parsed.has("chart_type") && parsed.has("labels") && parsed.has("values")) {
+                            charts.put(parsed);
+                        }
                     } catch (Exception toolError) {
                         result = new JSONObject().put("error", safeToolError(toolError)).toString();
                     }
@@ -75,7 +98,7 @@ public final class FinanceAgentClient {
                 }
             }
         }
-        return "本次任务已达到工具调用轮数上限。请缩小问题范围后重试。";
+        return new AgentResult("本次任务已达到工具调用轮数上限。请缩小问题范围后重试。", charts);
     }
 
     private String safeToolError(Exception error) {
