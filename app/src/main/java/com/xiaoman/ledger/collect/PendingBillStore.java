@@ -57,6 +57,14 @@ public final class PendingBillStore extends SQLiteOpenHelper {
 
     public synchronized boolean stage(Transaction t, String stableKey, String accountLabel) {
         if (t == null || stableKey == null || stableKey.trim().isEmpty()) return false;
+        // Cross-source deduplication: one purchase may arrive as both a payment notification and a bank SMS.
+        try (Cursor duplicate = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM pending_bills WHERE status='pending' AND type=? AND ABS(amount-?)<0.01 "
+                        + "AND merchant=? AND timestamp BETWEEN ? AND ? LIMIT 1",
+                new String[]{t.getType(), String.valueOf(t.getAmount()), t.getMerchant(),
+                        String.valueOf(t.getTimestamp() - 300000L), String.valueOf(t.getTimestamp() + 300000L)})) {
+            if (duplicate.moveToFirst()) return false;
+        }
         ContentValues v = new ContentValues();
         v.put("amount", t.getAmount()); v.put("type", t.getType());
         v.put("merchant", t.getMerchant()); v.put("category", t.getCategory());
