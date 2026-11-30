@@ -51,6 +51,18 @@ public class CollectionFragment extends Fragment implements MainActivity.Refresh
         scanButton = view.findViewById(R.id.button_scan);
         view.findViewById(R.id.button_pending).setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), PendingBillsActivity.class)));
+        view.findViewById(R.id.button_revoke_consent).setOnClickListener(v ->
+                new MaterialAlertDialogBuilder(requireContext())
+                        .setTitle("撤回采集同意？")
+                        .setMessage("撤回后将立即关闭短信和通知采集。已经保存的待确认账单和正式账本不会被删除。")
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("撤回并关闭", (dialog, which) -> {
+                            prefs.setConsentAccepted(false);
+                            prefs.setSmsEnabled(false);
+                            prefs.setNotificationEnabled(false);
+                            refreshData();
+                            Toast.makeText(requireContext(), "采集已关闭，已保存账单保留", Toast.LENGTH_SHORT).show();
+                        }).show());
 
         smsSwitch.setOnCheckedChangeListener((button, checked) -> {
             if (checked) enableSmsCollection();
