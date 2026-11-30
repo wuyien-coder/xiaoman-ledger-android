@@ -41,8 +41,8 @@ public final class FinanceTools {
         JSONObject args = new JSONObject(arguments == null || arguments.isEmpty() ? "{}" : arguments);
         Calendar month = parseMonth(args.optString("month", ""));
         List<Transaction> rows = db.getMonth(month.get(Calendar.YEAR), month.get(Calendar.MONTH));
-        if ("get_month_summary".equals(name)) return monthSummary(rows, month);
-        if ("get_category_breakdown".equals(name)) return categoryBreakdown(rows, args.optString("type", "expense"), month);
+        if ("get_month_summary".equals(name)) return monthSummary(rows, month).toString();
+        if ("get_category_breakdown".equals(name)) return categoryBreakdown(rows, args.optString("type", "expense"), month).toString();
         return new JSONObject().put("error", "Unsupported tool").toString();
     }
 
