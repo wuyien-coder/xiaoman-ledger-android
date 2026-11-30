@@ -52,7 +52,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="应用没有网络权限。短信和通知原文不会保存；系统只提取金额、商户、分类、时间和来源，并写入本机私有数据库。"
+                    android:text="仅在你授权后识别支付通知和银行短信。系统只保存解析字段到本机待确认队列；点击确认后才进入正式账本。不会自动上传账单明细。"
                     android:textColor="@color/muted"
                     android:textSize="11sp"
                     android:lineSpacingExtra="3dp" />
@@ -166,6 +166,14 @@
                     android:checked="false" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_pending"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="16dp"
+            android:text="查看待确认账单"
+            app:cornerRadius="17dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/button_scan"
