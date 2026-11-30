@@ -17,7 +17,8 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.xiaoman.ledger.collect.PendingBillStore;
 import com.xiaoman.ledger.collect.BillParser;
-import com.xiaoman.ledger.data.Transaction;\nimport com.xiaoman.ledger.data.TransactionDbHelper;
+import com.xiaoman.ledger.data.Transaction;
+import com.xiaoman.ledger.data.TransactionDbHelper;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -92,7 +93,8 @@ public class PendingBillsActivity extends AppCompatActivity {
 
             TextView main = new TextView(this);
             main.setText((TransactionType(row.type) + "  ¥" + String.format(Locale.CHINA, "%.2f", row.amount)
-                    + "\n" + row.merchant + " · " + row.category));
+                    + "
+" + row.merchant + " · " + row.category));
             main.setTextColor(0xFF26382E);
             main.setTextSize(16);
             card.addView(main);
