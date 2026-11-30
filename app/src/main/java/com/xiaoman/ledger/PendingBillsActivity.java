@@ -67,6 +67,13 @@ public class PendingBillsActivity extends AppCompatActivity {
         back.setOnClickListener(v -> finish());
         root.addView(back);
         setContentView(root);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                            | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(20 + bars.left, 16 + bars.top, 20 + bars.right, 20 + bars.bottom);
+            return insets;
+        });
         render();
     }
 
