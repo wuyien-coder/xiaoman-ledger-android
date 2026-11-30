@@ -14,13 +14,10 @@
         android:theme="@style/Theme.XiaomanLedger"
         android:usesCleartextTraffic="false">
 
-        <activity
-            android:name=".AssistantActivity"
-            android:exported="false" />
+        <activity android:name=".PendingBillsActivity" android:exported="false" />
+        <activity android:name=".AssistantActivity" android:exported="false" />
 
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -51,5 +48,4 @@
                 android:value="1,2" />
         </service>
     </application>
-
 </manifest>
