@@ -1,6 +1,8 @@
 package com.xiaoman.ledger;
 
 import android.os.Bundle;
+import android.text.InputType;
+import android.widget.EditText;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -92,6 +94,9 @@ public class PendingBillsActivity extends AppCompatActivity {
 
             LinearLayout actions = new LinearLayout(this);
             actions.setGravity(Gravity.END);
+            Button edit = new Button(this);
+            edit.setText("修改");
+            edit.setOnClickListener(v -> showEditDialog(row));
             Button ignore = new Button(this);
             ignore.setText("忽略");
             ignore.setOnClickListener(v -> { store.reject(row.id); render(); });
@@ -105,10 +110,58 @@ public class PendingBillsActivity extends AppCompatActivity {
                 }
                 render();
             });
+            actions.addView(edit);
             actions.addView(ignore);
             actions.addView(confirm);
             card.addView(actions);
         }
+    }
+
+    private void showEditDialog(PendingBillStore.Candidate row) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(48, 8, 48, 0);
+
+        EditText amount = field(String.valueOf(row.amount), InputType.TYPE_CLASS_NUMBER
+                | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        EditText merchant = field(row.merchant, InputType.TYPE_CLASS_TEXT);
+        EditText category = field(row.category, InputType.TYPE_CLASS_TEXT);
+        EditText type = field(row.type, InputType.TYPE_CLASS_TEXT);
+        amount.setHint("金额");
+        merchant.setHint("商户");
+        category.setHint("分类");
+        type.setHint("类型：expense 或 income");
+        form.addView(amount);
+        form.addView(merchant);
+        form.addView(category);
+        form.addView(type);
+
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("核对并修改账单")
+                .setMessage("类型填写 expense（支出）或 income（收入）。")
+                .setView(form)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存修改", (dialog, which) -> {
+                    try {
+                        double value = Double.parseDouble(amount.getText().toString().trim());
+                        String txType = type.getText().toString().trim().toLowerCase(Locale.ROOT);
+                        boolean saved = store.updateCandidate(row.id, value, txType,
+                                merchant.getText().toString(), category.getText().toString());
+                        Toast.makeText(this, saved ? "修改已保存" : "信息无效，请检查金额、商户、分类和类型",
+                                Toast.LENGTH_LONG).show();
+                        render();
+                    } catch (NumberFormatException ex) {
+                        Toast.makeText(this, "金额格式不正确", Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+    }
+
+    private EditText field(String value, int inputType) {
+        EditText edit = new EditText(this);
+        edit.setSingleLine(true);
+        edit.setInputType(inputType);
+        edit.setText(value);
+        return edit;
     }
 
     private String TransactionType(String type) {
