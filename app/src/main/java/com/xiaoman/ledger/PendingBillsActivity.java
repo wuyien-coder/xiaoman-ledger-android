@@ -93,8 +93,7 @@ public class PendingBillsActivity extends AppCompatActivity {
 
             TextView main = new TextView(this);
             main.setText((TransactionType(row.type) + "  ¥" + String.format(Locale.CHINA, "%.2f", row.amount)
-                    + "
-" + row.merchant + " · " + row.category));
+                    + "\n" + row.merchant + " · " + row.category));
             main.setTextColor(0xFF26382E);
             main.setTextSize(16);
             card.addView(main);
