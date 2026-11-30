@@ -54,7 +54,7 @@ public class CollectionFragment extends Fragment implements MainActivity.Refresh
 
         smsSwitch.setOnCheckedChangeListener((button, checked) -> {
             if (checked) enableSmsCollection();
-            else prefs.setSmsEnabled(false);
+            else { prefs.setSmsEnabled(false); refreshData(); }
         });
         notificationSwitch.setOnCheckedChangeListener((button, checked) -> {
             if (checked) {
@@ -170,6 +170,7 @@ public class CollectionFragment extends Fragment implements MainActivity.Refresh
         scanButton.setEnabled(false);
         scanButton.setText("正在本机扫描…");
         collector.scanSms((scanned, inserted, error) -> {
+            if (!isAdded() || getView() == null || scanButton == null) return;
             scanButton.setEnabled(true);
             scanButton.setText("立即扫描最近 90 天短信");
             if (error != null) {
