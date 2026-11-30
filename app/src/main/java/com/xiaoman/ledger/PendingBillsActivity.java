@@ -17,7 +17,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.xiaoman.ledger.collect.PendingBillStore;
 import com.xiaoman.ledger.collect.BillParser;
-import com.xiaoman.ledger.data.Transaction;
+import com.xiaoman.ledger.data.Transaction;\nimport com.xiaoman.ledger.data.TransactionDbHelper;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -142,6 +142,8 @@ public class PendingBillsActivity extends AppCompatActivity {
         if (row.merchant == null || row.merchant.trim().isEmpty()
                 || "支付通知".equals(row.merchant) || "短信账单".equals(row.merchant)
                 || "银行短信".equals(row.merchant)) return false;
+        if (TransactionDbHelper.getInstance(this).hasSimilarTransaction(
+                row.amount, row.type, row.merchant, row.timestamp, row.source)) return true;
         for (PendingBillStore.Candidate other : rows) {
             if (other.id == row.id || other.source.equals(row.source)) continue;
             if (!row.type.equals(other.type) || !row.merchant.equals(other.merchant)) continue;
