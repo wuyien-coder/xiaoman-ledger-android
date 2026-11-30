@@ -17,6 +17,8 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.xiaoman.ledger.MainActivity;
+import com.xiaoman.ledger.PendingBillsActivity;
+import com.xiaoman.ledger.collect.PendingBillStore;
 import com.xiaoman.ledger.R;
 import com.xiaoman.ledger.collect.BillParser;
 import com.xiaoman.ledger.collect.Collector;
@@ -47,6 +49,8 @@ public class CollectionFragment extends Fragment implements MainActivity.Refresh
         smsSwitch = view.findViewById(R.id.switch_sms);
         notificationSwitch = view.findViewById(R.id.switch_notification);
         scanButton = view.findViewById(R.id.button_scan);
+        view.findViewById(R.id.button_pending).setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), PendingBillsActivity.class)));
 
         smsSwitch.setOnCheckedChangeListener((button, checked) -> {
             if (checked) enableSmsCollection();
@@ -119,11 +123,12 @@ public class CollectionFragment extends Fragment implements MainActivity.Refresh
         });
 
         ((TextView) getView().findViewById(R.id.text_sms_status)).setText(
-                prefs.isSmsEnabled() && smsPermission ? "已授权 · 自动解析新短信" : smsPermission ? "已授权 · 尚未开启" : "未授权");
+                prefs.isSmsEnabled() && smsPermission ? "已授权 · 识别后待确认" : smsPermission ? "已授权 · 尚未开启" : "未授权");
         ((TextView) getView().findViewById(R.id.text_notification_status)).setText(
-                prefs.isNotificationEnabled() && notificationAccess ? "已授权 · 监听支付通知" : notificationAccess ? "已授权 · 尚未开启" : "未授权");
+                prefs.isNotificationEnabled() && notificationAccess ? "已授权 · 支付 App 通知识别后待确认" : notificationAccess ? "已授权 · 尚未开启" : "未授权");
         ((TextView) getView().findViewById(R.id.text_local_count)).setText(
-                "本机已保存 " + TransactionDbHelper.getInstance(requireContext()).count() + " 笔账单");
+                "正式账本 " + TransactionDbHelper.getInstance(requireContext()).count() + " 笔 · 待确认 "
+                        + PendingBillStore.get(requireContext()).countPending() + " 笔");
         long lastScan = prefs.getLastScanAt();
         ((TextView) getView().findViewById(R.id.text_scan_result)).setText(lastScan == 0
                 ? "尚未执行扫描"
