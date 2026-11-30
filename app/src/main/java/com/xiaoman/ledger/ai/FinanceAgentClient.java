@@ -5,7 +5,7 @@ import android.content.Context;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.IOException;
+import java.io.IOException;\nimport java.net.URI;\nimport java.net.URISyntaxException;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.MediaType;
@@ -31,6 +31,7 @@ public final class FinanceAgentClient {
 
     public String ask(String baseUrl, String model, String apiKey, JSONArray conversation) throws Exception {
         if (apiKey == null || apiKey.trim().isEmpty()) throw new IllegalArgumentException("请先配置 API Key");
+        if (model == null || model.trim().isEmpty()) throw new IllegalArgumentException("请填写模型名称");
         JSONArray messages = new JSONArray();
         messages.put(new JSONObject().put("role", "system").put("content",
                 "你是小满记账的智能财务助理。用中文回答，语气友好、简洁、具体。"
@@ -80,6 +81,15 @@ public final class FinanceAgentClient {
 
     private String normalizeEndpoint(String baseUrl) {
         String value = baseUrl == null ? "" : baseUrl.trim().replaceAll("/+$", "");
+        try {
+            URI uri = new URI(value);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                    || uri.getUserInfo() != null || uri.getFragment() != null || uri.getQuery() != null) {
+                throw new IllegalArgumentException("模型服务地址必须使用有效的 HTTPS 地址");
+            }
+        } catch (URISyntaxException exception) {
+            throw new IllegalArgumentException("模型服务地址格式无效", exception);
+        }
         if (value.endsWith("/chat/completions")) return value;
         return value + "/chat/completions";
     }
