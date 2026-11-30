@@ -12,7 +12,7 @@ import java.util.List;
 
 public final class TransactionDbHelper extends SQLiteOpenHelper {
     private static final String DATABASE_NAME = "xiaoman_ledger.db";
-    private static final int DATABASE_VERSION = 1;
+    private static final int DATABASE_VERSION = 2;
     private static TransactionDbHelper instance;
 
     private TransactionDbHelper(Context context) {
