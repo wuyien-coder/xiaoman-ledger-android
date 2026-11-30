@@ -6,7 +6,9 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
-import java.nio.ByteBuffer;\nimport java.net.URI;\nimport java.net.URISyntaxException;
+import java.nio.ByteBuffer;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.security.KeyStore;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
