@@ -81,6 +81,7 @@ public class CollectionFragment extends Fragment implements MainActivity.Refresh
                 .setNegativeButton("取消", null)
                 .setPositiveButton("清除", (dialog, which) -> {
                     TransactionDbHelper.getInstance(requireContext()).clear();
+                    PendingBillStore.get(requireContext()).clearAll();
                     refreshData();
                     Toast.makeText(requireContext(), "本机账单已清除", Toast.LENGTH_SHORT).show();
                 }).show());
@@ -175,7 +176,7 @@ public class CollectionFragment extends Fragment implements MainActivity.Refresh
                 ((TextView) getView().findViewById(R.id.text_scan_result)).setText(error);
             } else {
                 ((TextView) getView().findViewById(R.id.text_scan_result)).setText(
-                        "扫描完成：检查 " + scanned + " 条短信，新增 " + inserted + " 笔账单");
+                        "扫描完成：检查 " + scanned + " 条短信，新增 " + inserted + " 笔待确认候选");
             }
             refreshData();
         });
