@@ -226,9 +226,6 @@ public class PendingBillsActivity extends AppCompatActivity {
 
     private void updateCategoryOptions(Spinner spinner, String type, String selected) {
         java.util.ArrayList<String> options = new java.util.ArrayList<>(BillParser.categoriesFor(type));
-        if (selected != null && !selected.trim().isEmpty() && !options.contains(selected.trim())) {
-            options.add(0, selected.trim());
-        }
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_item, options);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
