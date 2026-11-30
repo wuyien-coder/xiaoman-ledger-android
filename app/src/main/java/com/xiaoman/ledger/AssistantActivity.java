@@ -107,6 +107,7 @@ public class AssistantActivity extends AppCompatActivity {
                 String answer = agent.ask(endpoint, modelName, key, conversation);
                 addConversationMessage(new JSONObject().put("role", "assistant").put("content", answer));
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     append("小满", answer);
                     status.setText("分析完成 · 账本统计在本机读取");
                     send.setEnabled(true);
@@ -114,6 +115,7 @@ public class AssistantActivity extends AppCompatActivity {
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     status.setText("请求未完成");
                     append("提示", friendlyError(e));
                     send.setEnabled(true);
@@ -124,7 +126,10 @@ public class AssistantActivity extends AppCompatActivity {
 
     private void addConversationMessage(JSONObject message) throws Exception {
         conversation.put(message);
-        while (conversation.length() > MAX_HISTORY_MESSAGES) conversation.remove(0);
+        while (conversation.length() > MAX_HISTORY_MESSAGES) {
+            conversation.remove(0);
+            if (conversation.length() > 0) conversation.remove(0);
+        }
     }
 
     private String friendlyError(Exception error) {
