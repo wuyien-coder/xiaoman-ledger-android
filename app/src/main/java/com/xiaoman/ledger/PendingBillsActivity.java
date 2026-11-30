@@ -7,6 +7,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -14,6 +16,8 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.xiaoman.ledger.collect.PendingBillStore;
+import com.xiaoman.ledger.collect.BillParser;
+import com.xiaoman.ledger.data.Transaction;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -123,37 +127,91 @@ public class PendingBillsActivity extends AppCompatActivity {
         form.setPadding(48, 8, 48, 0);
 
         EditText amount = field(String.valueOf(row.amount), InputType.TYPE_CLASS_NUMBER
-                | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
+                | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         EditText merchant = field(row.merchant, InputType.TYPE_CLASS_TEXT);
-        EditText category = field(row.category, InputType.TYPE_CLASS_TEXT);
-        EditText type = field(row.type, InputType.TYPE_CLASS_TEXT);
-        amount.setHint("金额");
+        amount.setHint("金额（元）");
         merchant.setHint("商户");
-        category.setHint("分类");
-        type.setHint("类型：expense 或 income");
         form.addView(amount);
         form.addView(merchant);
-        form.addView(category);
+
+        TextView typeLabel = new TextView(this);
+        typeLabel.setText("收支类型");
+        form.addView(typeLabel);
+        Spinner type = new Spinner(this);
+        String[] typeLabels = {"支出", "收入"};
+        type.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, typeLabels));
+        type.setSelection(Transaction.TYPE_INCOME.equals(row.type) ? 1 : 0);
         form.addView(type);
 
-        new androidx.appcompat.app.AlertDialog.Builder(this)
+        TextView categoryLabel = new TextView(this);
+        categoryLabel.setText("账单分类");
+        form.addView(categoryLabel);
+        Spinner category = new Spinner(this);
+        form.addView(category);
+        updateCategoryOptions(category, type.getSelectedItemPosition() == 1 ? Transaction.TYPE_INCOME : Transaction.TYPE_EXPENSE,
+                row.category);
+
+        type.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                String txType = position == 1 ? Transaction.TYPE_INCOME : Transaction.TYPE_EXPENSE;
+                String current = category.getSelectedItem() == null ? row.category : category.getSelectedItem().toString();
+                updateCategoryOptions(category, txType, current);
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+
+        androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("核对并修改账单")
-                .setMessage("类型填写 expense（支出）或 income（收入）。")
+                .setMessage("保存前请核对金额、商户和分类。")
                 .setView(form)
                 .setNegativeButton("取消", null)
-                .setPositiveButton("保存修改", (dialog, which) -> {
+                .setPositiveButton("保存修改", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String rawAmount = amount.getText().toString().trim();
+                    double value;
                     try {
-                        double value = Double.parseDouble(amount.getText().toString().trim());
-                        String txType = type.getText().toString().trim().toLowerCase(Locale.ROOT);
-                        boolean saved = store.updateCandidate(row.id, value, txType,
-                                merchant.getText().toString(), category.getText().toString());
-                        Toast.makeText(this, saved ? "修改已保存" : "信息无效，请检查金额、商户、分类和类型",
-                                Toast.LENGTH_LONG).show();
-                        render();
+                        value = Double.parseDouble(rawAmount);
                     } catch (NumberFormatException ex) {
-                        Toast.makeText(this, "金额格式不正确", Toast.LENGTH_LONG).show();
+                        amount.setError("请输入有效金额");
+                        return;
                     }
-                }).show();
+                    if (Double.isNaN(value) || Double.isInfinite(value) || value <= 0 || value > 100_000_000) {
+                        amount.setError("金额须大于 0 且不超过 1 亿元");
+                        return;
+                    }
+                    String merchantValue = merchant.getText().toString().trim();
+                    if (merchantValue.isEmpty()) {
+                        merchant.setError("请填写商户或交易对方");
+                        return;
+                    }
+                    String txType = type.getSelectedItemPosition() == 1
+                            ? Transaction.TYPE_INCOME : Transaction.TYPE_EXPENSE;
+                    String categoryValue = category.getSelectedItem() == null ? "" : category.getSelectedItem().toString();
+                    boolean saved = store.updateCandidate(row.id, value, txType, merchantValue, categoryValue);
+                    if (!saved) {
+                        Toast.makeText(this, "保存失败，请检查账单信息后重试", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    dialog.dismiss();
+                    Toast.makeText(this, "修改已保存", Toast.LENGTH_SHORT).show();
+                    render();
+                }));
+        dialog.show();
+    }
+
+    private void updateCategoryOptions(Spinner spinner, String type, String selected) {
+        java.util.ArrayList<String> options = new java.util.ArrayList<>(BillParser.categoriesFor(type));
+        if (selected != null && !selected.trim().isEmpty() && !options.contains(selected.trim())) {
+            options.add(0, selected.trim());
+        }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, options);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        int index = options.indexOf(selected);
+        spinner.setSelection(index >= 0 ? index : 0);
     }
 
     private EditText field(String value, int inputType) {
