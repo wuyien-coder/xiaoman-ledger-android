@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.provider.Telephony;
 
 import com.xiaoman.ledger.data.Prefs;
+import com.xiaoman.ledger.data.Transaction;
 
 public class SmsReceiver extends BroadcastReceiver {
     @Override
@@ -20,6 +21,11 @@ public class SmsReceiver extends BroadcastReceiver {
         StringBuilder body = new StringBuilder();
         long timestamp = messages[0].getTimestampMillis();
         for (android.telephony.SmsMessage message : messages) body.append(message.getMessageBody());
-        collector.handleSms("live:" + timestamp + ":" + body.toString().hashCode(), body.toString(), timestamp);
+
+        String raw = body.toString();
+        Transaction candidate = BillParser.parse(raw, Transaction.SOURCE_SMS, timestamp);
+        if (candidate == null) return;
+        String key = "sms:live:" + timestamp + ":" + Integer.toHexString(raw.hashCode());
+        PendingBillStore.get(context).stage(candidate, key, "银行短信");
     }
 }
