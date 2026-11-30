@@ -128,6 +128,20 @@ public final class TransactionDbHelper extends SQLiteOpenHelper {
         return total;
     }
 
+    public boolean hasSimilarTransaction(double amount, String type, String merchant,
+                                         long timestamp, String source) {
+        if (isBlank(merchant) || isBlank(type) || isBlank(source)
+                || Double.isNaN(amount) || Double.isInfinite(amount) || amount <= 0) return false;
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM transactions WHERE type = ? AND ABS(amount - ?) < 0.01 "
+                        + "AND merchant = ? AND source <> ? AND timestamp BETWEEN ? AND ? LIMIT 1",
+                new String[]{type, String.valueOf(amount), merchant,
+                        source, String.valueOf(timestamp - 300_000L),
+                        String.valueOf(timestamp + 300_000L)})) {
+            return cursor.moveToFirst();
+        }
+    }
+
     public boolean containsSourceKey(String sourceKey) {
         if (sourceKey == null) return false;
         try (Cursor cursor = getReadableDatabase().rawQuery(
