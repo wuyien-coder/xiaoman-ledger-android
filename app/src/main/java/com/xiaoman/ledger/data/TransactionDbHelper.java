@@ -56,27 +56,8 @@ public final class TransactionDbHelper extends SQLiteOpenHelper {
         existing.close();
         if (hasExisting) return false;
 
-        if (!Transaction.SOURCE_MANUAL.equals(transaction.getSource())) {
-            Cursor duplicate = db.rawQuery("SELECT 1 FROM transactions " +
-                            "WHERE type = ? AND ABS(amount - ?) < 0.01 AND merchant = ? " +
-                            "AND ((source = ? AND timestamp BETWEEN ? AND ?) " +
-                            "OR (source <> ? AND timestamp BETWEEN ? AND ?)) LIMIT 1",
-                    new String[]{
-                            transaction.getType(),
-                            String.valueOf(transaction.getAmount()),
-                            transaction.getMerchant(),
-                            transaction.getSource(),
-                            String.valueOf(transaction.getTimestamp() - 120_000L),
-                            String.valueOf(transaction.getTimestamp() + 120_000L),
-                            transaction.getSource(),
-                            String.valueOf(transaction.getTimestamp() - 300_000L),
-                            String.valueOf(transaction.getTimestamp() + 300_000L)
-                    });
-            boolean hasDuplicate = duplicate.moveToFirst();
-            duplicate.close();
-            if (hasDuplicate) return false;
-        }
-
+        // Keep source-key idempotency, but do not merge similar payments heuristically.
+        // Two independent purchases may share amount, merchant and timestamp window.
         ContentValues values = new ContentValues();
         values.put("amount", transaction.getAmount());
         values.put("type", transaction.getType());
