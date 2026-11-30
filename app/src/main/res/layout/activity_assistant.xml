@@ -31,7 +31,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="连接你的模型 · 支持 OpenAI 兼容接口"
+        android:text="长期记忆 · Function Calling · 本地状态 · 第三方连接"
         android:textColor="#668071"
         android:textSize="13sp" />
 
@@ -68,6 +68,24 @@
         android:layout_height="wrap_content"
         android:text="保存模型配置" />
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/ai_memory"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="记忆管理" />
+        <Button
+            android:id="@+id/ai_export"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="连接表格 / 云盘" />
+    </LinearLayout>
+
     <TextView
         android:id="@+id/ai_status"
         android:layout_width="match_parent"
@@ -99,7 +117,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:hint="试试：帮我分析本月支出结构"
+        android:hint="试试：记住我每月餐饮预算是 1200 元"
         android:minHeight="52dp"
         android:maxLines="3"
         android:inputType="textCapSentences|textMultiLine"
