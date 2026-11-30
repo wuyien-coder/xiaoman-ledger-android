@@ -1,12 +1,12 @@
 package com.xiaoman.ledger;
 
 import android.os.Bundle;
+import android.content.Intent;
 import android.view.View;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -14,9 +14,7 @@ import androidx.fragment.app.Fragment;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
-import com.xiaoman.ledger.R;
 import com.xiaoman.ledger.collect.Collector;
-import com.xiaoman.ledger.data.Prefs;
 import com.xiaoman.ledger.ui.AddTransactionDialog;
 import com.xiaoman.ledger.ui.BillsFragment;
 import com.xiaoman.ledger.ui.CollectionFragment;
@@ -68,6 +66,9 @@ public class MainActivity extends AppCompatActivity implements AddTransactionDia
         ExtendedFloatingActionButton addButton = findViewById(R.id.fab_add);
         addButton.setOnClickListener(view -> new AddTransactionDialog()
                 .show(getSupportFragmentManager(), "add_transaction"));
+
+        findViewById(R.id.btn_ai_assistant).setOnClickListener(view ->
+                startActivity(new Intent(this, AssistantActivity.class)));
 
         if (savedInstanceState == null) {
             navigation.setSelectedItemId(R.id.nav_overview);
