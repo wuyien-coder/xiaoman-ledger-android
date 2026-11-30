@@ -6,7 +6,7 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
-import java.nio.ByteBuffer;
+import java.nio.ByteBuffer;\nimport java.net.URI;\nimport java.net.URISyntaxException;
 import java.security.KeyStore;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -41,6 +41,7 @@ public final class AgentSettings {
         if (normalizedUrl.isEmpty() || normalizedModel.isEmpty()) {
             throw new IllegalArgumentException("请填写 API 地址和模型名称");
         }
+        validateBaseUrl(normalizedUrl);
         SharedPreferences.Editor editor = prefs.edit()
                 .putString(KEY_BASE_URL, normalizedUrl)
                 .putString(KEY_MODEL, normalizedModel);
@@ -53,6 +54,18 @@ public final class AgentSettings {
     public String getApiKey() throws Exception {
         String encrypted = prefs.getString(KEY_SECRET, null);
         return encrypted == null ? "" : decrypt(encrypted);
+    }
+
+    private void validateBaseUrl(String value) {
+        try {
+            URI uri = new URI(value);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                    || uri.getUserInfo() != null || uri.getFragment() != null || uri.getQuery() != null) {
+                throw new IllegalArgumentException("API 地址必须是有效的 HTTPS 地址，不能包含账号、查询参数或片段");
+            }
+        } catch (URISyntaxException exception) {
+            throw new IllegalArgumentException("API 地址格式无效", exception);
+        }
     }
 
     private String encrypt(String value) throws Exception {
