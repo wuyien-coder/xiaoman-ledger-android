@@ -1,0 +1,114 @@
+package com.xiaoman.ledger;
+
+import android.os.Bundle;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.xiaoman.ledger.ai.AgentSettings;
+import com.xiaoman.ledger.ai.FinanceAgentClient;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class AssistantActivity extends AppCompatActivity {
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final JSONArray conversation = new JSONArray();
+    private AgentSettings settings;
+    private EditText baseUrl, model, apiKey, question;
+    private TextView chat, status;
+    private ScrollView chatScroll;
+    private Button send;
+    private FinanceAgentClient agent;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_assistant);
+        settings = new AgentSettings(this);
+        agent = new FinanceAgentClient(this);
+        baseUrl = findViewById(R.id.ai_base_url);
+        model = findViewById(R.id.ai_model);
+        apiKey = findViewById(R.id.ai_api_key);
+        question = findViewById(R.id.ai_question);
+        chat = findViewById(R.id.ai_chat);
+        status = findViewById(R.id.ai_status);
+        chatScroll = findViewById(R.id.ai_chat_scroll);
+        send = findViewById(R.id.ai_send);
+        baseUrl.setText(settings.getBaseUrl());
+        model.setText(settings.getModel());
+        findViewById(R.id.ai_save).setOnClickListener(v -> saveSettings());
+        send.setOnClickListener(v -> sendQuestion());
+        findViewById(R.id.ai_back).setOnClickListener(v -> finish());
+        append("小满", "你好，我是小满的智能财务助理。你可以问我本月花了多少、哪些分类支出较高，或请我制定合理的预算建议。");
+    }
+
+    private void saveSettings() {
+        try {
+            settings.save(baseUrl.getText().toString(), model.getText().toString(), apiKey.getText().toString());
+            apiKey.setText("");
+            Toast.makeText(this, "配置已安全保存在本机", Toast.LENGTH_SHORT).show();
+            status.setText("配置已保存 · API Key 使用 Android Keystore 加密");
+        } catch (Exception e) {
+            Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void sendQuestion() {
+        String text = question.getText().toString().trim();
+        if (text.isEmpty()) return;
+        String endpoint = baseUrl.getText().toString().trim();
+        String modelName = model.getText().toString().trim();
+        String typedKey = apiKey.getText().toString().trim();
+        append("我", text);
+        question.setText("");
+        send.setEnabled(false);
+        status.setText("正在分析…");
+        executor.execute(() -> {
+            try {
+                String key = typedKey.isEmpty() ? settings.getApiKey() : typedKey;
+                if (!typedKey.isEmpty()) settings.save(endpoint, modelName, typedKey);
+                conversation.put(new JSONObject().put("role", "user").put("content", text));
+                String answer = agent.ask(endpoint, modelName, key, conversation);
+                conversation.put(new JSONObject().put("role", "assistant").put("content", answer));
+                runOnUiThread(() -> {
+                    append("小满", answer);
+                    status.setText("分析完成 · 账本统计在本机读取");
+                    send.setEnabled(true);
+                    apiKey.setText("");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    status.setText("请求未完成");
+                    append("提示", friendlyError(e));
+                    send.setEnabled(true);
+                });
+            }
+        });
+    }
+
+    private String friendlyError(Exception error) {
+        String message = error.getMessage();
+        if (message == null || message.trim().isEmpty()) return "连接失败，请检查网络和模型配置。";
+        return message;
+    }
+
+    private void append(String role, String text) {
+        chat.append(role + "\n" + text + "\n\n");
+        chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+    }
+
+    @Override
+    protected void onDestroy() {
+        executor.shutdownNow();
+        super.onDestroy();
+    }
+}
