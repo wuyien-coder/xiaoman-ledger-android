@@ -8,6 +8,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.xiaoman.ledger.ai.AgentSettings;
@@ -28,6 +29,7 @@ public class AssistantActivity extends AppCompatActivity {
     private ScrollView chatScroll;
     private Button send;
     private FinanceAgentClient agent;
+    private boolean dataSharingConfirmed = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -46,7 +48,7 @@ public class AssistantActivity extends AppCompatActivity {
         baseUrl.setText(settings.getBaseUrl());
         model.setText(settings.getModel());
         findViewById(R.id.ai_save).setOnClickListener(v -> saveSettings());
-        send.setOnClickListener(v -> sendQuestion());
+        send.setOnClickListener(v -> confirmAndSend());
         findViewById(R.id.ai_back).setOnClickListener(v -> finish());
         append("小满", "你好，我是小满的智能财务助理。你可以问我本月花了多少、哪些分类支出较高，或请我制定合理的预算建议。");
     }
@@ -60,6 +62,22 @@ public class AssistantActivity extends AppCompatActivity {
         } catch (Exception e) {
             Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void confirmAndSend() {
+        if (dataSharingConfirmed) {
+            sendQuestion();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("确认向模型服务发送数据")
+                .setMessage("为了回答记账问题，小满会向你填写的模型服务发送本次问题、对话上下文，以及本月收入、支出、结余和账单笔数汇总。分类统计仅在模型调用本地工具时按需返回。账单明细不会自动上传。第三方服务商可能按其隐私政策处理收到的数据。是否继续？")
+                .setNegativeButton("暂不发送", (dialog, which) -> { })
+                .setPositiveButton("同意并继续", (dialog, which) -> {
+                    dataSharingConfirmed = true;
+                    sendQuestion();
+                })
+                .show();
     }
 
     private void sendQuestion() {
