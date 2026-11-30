@@ -30,6 +30,7 @@ public class AssistantActivity extends AppCompatActivity {
     private Button send;
     private FinanceAgentClient agent;
     private boolean dataSharingConfirmed = false;
+    private String consentedEndpoint = "";
     private static final int MAX_HISTORY_MESSAGES = 20;
 
     @Override
@@ -74,19 +75,26 @@ public class AssistantActivity extends AppCompatActivity {
     }
 
     private void confirmAndSend() {
-        if (dataSharingConfirmed) {
+        String endpoint = normalizeEndpointForConsent(baseUrl.getText().toString());
+        if (dataSharingConfirmed && endpoint.equals(consentedEndpoint)) {
             sendQuestion();
             return;
         }
         new AlertDialog.Builder(this)
                 .setTitle("确认向模型服务发送数据")
-                .setMessage("为了回答记账问题，小满会向你填写的模型服务发送本次问题、对话上下文，以及本月收入、支出、结余和账单笔数汇总。分类统计仅在模型调用本地工具时按需返回。账单明细不会自动上传。第三方服务商可能按其隐私政策处理收到的数据。是否继续？")
+                .setMessage("本次服务地址：\n" + endpoint
+                        + "\n\n为了回答记账问题，小满会向该服务发送本次问题、对话上下文，以及本月收入、支出、结余和账单笔数汇总。分类统计仅在模型调用本地工具时按需返回。账单明细不会自动上传。第三方服务商可能按其隐私政策处理收到的数据。是否继续？")
                 .setNegativeButton("暂不发送", (dialog, which) -> { })
                 .setPositiveButton("同意并继续", (dialog, which) -> {
                     dataSharingConfirmed = true;
+                    consentedEndpoint = endpoint;
                     sendQuestion();
                 })
                 .show();
+    }
+
+    private String normalizeEndpointForConsent(String value) {
+        return value == null ? "" : value.trim().replaceAll("/+$", "");
     }
 
     private void sendQuestion() {
@@ -95,6 +103,13 @@ public class AssistantActivity extends AppCompatActivity {
         String endpoint = baseUrl.getText().toString().trim();
         String modelName = model.getText().toString().trim();
         String typedKey = apiKey.getText().toString().trim();
+        if (typedKey.isEmpty()
+                && !normalizeEndpointForConsent(endpoint).equals(
+                normalizeEndpointForConsent(settings.getBaseUrl()))) {
+            apiKey.setError("更换模型服务地址后，请填写该服务对应的 API Key");
+            Toast.makeText(this, "为避免把旧服务商密钥发送到新地址，请填写新 API Key", Toast.LENGTH_LONG).show();
+            return;
+        }
         append("我", text);
         question.setText("");
         send.setEnabled(false);
