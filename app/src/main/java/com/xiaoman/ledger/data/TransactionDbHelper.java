@@ -12,7 +12,7 @@ import java.util.List;
 
 public final class TransactionDbHelper extends SQLiteOpenHelper {
     private static final String DATABASE_NAME = "xiaoman_ledger.db";
-    private static final int DATABASE_VERSION = 1;
+    private static final int DATABASE_VERSION = 2;
     private static TransactionDbHelper instance;
 
     private TransactionDbHelper(Context context) {
@@ -49,6 +49,13 @@ public final class TransactionDbHelper extends SQLiteOpenHelper {
     }
 
     public synchronized boolean insert(Transaction transaction) {
+        if (transaction == null || Double.isNaN(transaction.getAmount())
+                || Double.isInfinite(transaction.getAmount()) || transaction.getAmount() <= 0
+                || transaction.getAmount() > 100_000_000
+                || !(Transaction.TYPE_EXPENSE.equals(transaction.getType())
+                || Transaction.TYPE_INCOME.equals(transaction.getType()))
+                || isBlank(transaction.getMerchant()) || isBlank(transaction.getCategory())
+                || isBlank(transaction.getSource()) || isBlank(transaction.getSourceKey())) return false;
         SQLiteDatabase db = getWritableDatabase();
         Cursor existing = db.rawQuery("SELECT 1 FROM transactions WHERE source_key = ? LIMIT 1",
                 new String[]{transaction.getSourceKey()});
@@ -56,27 +63,8 @@ public final class TransactionDbHelper extends SQLiteOpenHelper {
         existing.close();
         if (hasExisting) return false;
 
-        if (!Transaction.SOURCE_MANUAL.equals(transaction.getSource())) {
-            Cursor duplicate = db.rawQuery("SELECT 1 FROM transactions " +
-                            "WHERE type = ? AND ABS(amount - ?) < 0.01 AND merchant = ? " +
-                            "AND ((source = ? AND timestamp BETWEEN ? AND ?) " +
-                            "OR (source <> ? AND timestamp BETWEEN ? AND ?)) LIMIT 1",
-                    new String[]{
-                            transaction.getType(),
-                            String.valueOf(transaction.getAmount()),
-                            transaction.getMerchant(),
-                            transaction.getSource(),
-                            String.valueOf(transaction.getTimestamp() - 120_000L),
-                            String.valueOf(transaction.getTimestamp() + 120_000L),
-                            transaction.getSource(),
-                            String.valueOf(transaction.getTimestamp() - 300_000L),
-                            String.valueOf(transaction.getTimestamp() + 300_000L)
-                    });
-            boolean hasDuplicate = duplicate.moveToFirst();
-            duplicate.close();
-            if (hasDuplicate) return false;
-        }
-
+        // Keep source-key idempotency, but do not merge similar payments heuristically.
+        // Two independent purchases may share amount, merchant and timestamp window.
         ContentValues values = new ContentValues();
         values.put("amount", transaction.getAmount());
         values.put("type", transaction.getType());
@@ -140,6 +128,29 @@ public final class TransactionDbHelper extends SQLiteOpenHelper {
         return total;
     }
 
+    public boolean hasSimilarTransaction(double amount, String type, String merchant,
+                                         long timestamp, String source) {
+        if (isBlank(merchant) || isBlank(type) || isBlank(source)
+                || Double.isNaN(amount) || Double.isInfinite(amount) || amount <= 0) return false;
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM transactions WHERE type = ? AND ABS(amount - ?) < 0.01 "
+                        + "AND merchant = ? AND source <> ? AND timestamp BETWEEN ? AND ? LIMIT 1",
+                new String[]{type, String.valueOf(amount), merchant,
+                        source, String.valueOf(timestamp - 300_000L),
+                        String.valueOf(timestamp + 300_000L)})) {
+            return cursor.moveToFirst();
+        }
+    }
+
+    public boolean containsSourceKey(String sourceKey) {
+        if (sourceKey == null) return false;
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM transactions WHERE source_key = ? LIMIT 1",
+                new String[]{sourceKey})) {
+            return cursor.moveToFirst();
+        }
+    }
+
     public int count() {
         Cursor cursor = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM transactions", null);
         int count = cursor.moveToFirst() ? cursor.getInt(0) : 0;
@@ -179,6 +190,10 @@ public final class TransactionDbHelper extends SQLiteOpenHelper {
                 cursor.getString(cursor.getColumnIndexOrThrow("account")),
                 cursor.getString(cursor.getColumnIndexOrThrow("note"))
         );
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
     }
 
     private String join(List<String> values) {

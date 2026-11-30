@@ -17,6 +17,8 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.xiaoman.ledger.MainActivity;
+import com.xiaoman.ledger.PendingBillsActivity;
+import com.xiaoman.ledger.collect.PendingBillStore;
 import com.xiaoman.ledger.R;
 import com.xiaoman.ledger.collect.BillParser;
 import com.xiaoman.ledger.collect.Collector;
@@ -47,10 +49,24 @@ public class CollectionFragment extends Fragment implements MainActivity.Refresh
         smsSwitch = view.findViewById(R.id.switch_sms);
         notificationSwitch = view.findViewById(R.id.switch_notification);
         scanButton = view.findViewById(R.id.button_scan);
+        view.findViewById(R.id.button_pending).setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), PendingBillsActivity.class)));
+        view.findViewById(R.id.button_revoke_consent).setOnClickListener(v ->
+                new MaterialAlertDialogBuilder(requireContext())
+                        .setTitle("撤回采集同意？")
+                        .setMessage("撤回后将立即关闭短信和通知采集。已经保存的待确认账单和正式账本不会被删除。")
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("撤回并关闭", (dialog, which) -> {
+                            prefs.setConsentAccepted(false);
+                            prefs.setSmsEnabled(false);
+                            prefs.setNotificationEnabled(false);
+                            refreshData();
+                            Toast.makeText(requireContext(), "采集已关闭，已保存账单保留", Toast.LENGTH_SHORT).show();
+                        }).show());
 
         smsSwitch.setOnCheckedChangeListener((button, checked) -> {
             if (checked) enableSmsCollection();
-            else prefs.setSmsEnabled(false);
+            else { prefs.setSmsEnabled(false); refreshData(); }
         });
         notificationSwitch.setOnCheckedChangeListener((button, checked) -> {
             if (checked) {
@@ -77,6 +93,7 @@ public class CollectionFragment extends Fragment implements MainActivity.Refresh
                 .setNegativeButton("取消", null)
                 .setPositiveButton("清除", (dialog, which) -> {
                     TransactionDbHelper.getInstance(requireContext()).clear();
+                    PendingBillStore.get(requireContext()).clearAll();
                     refreshData();
                     Toast.makeText(requireContext(), "本机账单已清除", Toast.LENGTH_SHORT).show();
                 }).show());
@@ -119,11 +136,12 @@ public class CollectionFragment extends Fragment implements MainActivity.Refresh
         });
 
         ((TextView) getView().findViewById(R.id.text_sms_status)).setText(
-                prefs.isSmsEnabled() && smsPermission ? "已授权 · 自动解析新短信" : smsPermission ? "已授权 · 尚未开启" : "未授权");
+                prefs.isSmsEnabled() && smsPermission ? "已授权 · 识别后待确认" : smsPermission ? "已授权 · 尚未开启" : "未授权");
         ((TextView) getView().findViewById(R.id.text_notification_status)).setText(
-                prefs.isNotificationEnabled() && notificationAccess ? "已授权 · 监听支付通知" : notificationAccess ? "已授权 · 尚未开启" : "未授权");
+                prefs.isNotificationEnabled() && notificationAccess ? "已授权 · 支付 App 通知识别后待确认" : notificationAccess ? "已授权 · 尚未开启" : "未授权");
         ((TextView) getView().findViewById(R.id.text_local_count)).setText(
-                "本机已保存 " + TransactionDbHelper.getInstance(requireContext()).count() + " 笔账单");
+                "正式账本 " + TransactionDbHelper.getInstance(requireContext()).count() + " 笔 · 待确认 "
+                        + PendingBillStore.get(requireContext()).countPending() + " 笔");
         long lastScan = prefs.getLastScanAt();
         ((TextView) getView().findViewById(R.id.text_scan_result)).setText(lastScan == 0
                 ? "尚未执行扫描"
@@ -164,13 +182,14 @@ public class CollectionFragment extends Fragment implements MainActivity.Refresh
         scanButton.setEnabled(false);
         scanButton.setText("正在本机扫描…");
         collector.scanSms((scanned, inserted, error) -> {
+            if (!isAdded() || getView() == null || scanButton == null) return;
             scanButton.setEnabled(true);
             scanButton.setText("立即扫描最近 90 天短信");
             if (error != null) {
                 ((TextView) getView().findViewById(R.id.text_scan_result)).setText(error);
             } else {
                 ((TextView) getView().findViewById(R.id.text_scan_result)).setText(
-                        "扫描完成：检查 " + scanned + " 条短信，新增 " + inserted + " 笔账单");
+                        "扫描完成：检查 " + scanned + " 条短信，新增 " + inserted + " 笔待确认候选");
             }
             refreshData();
         });

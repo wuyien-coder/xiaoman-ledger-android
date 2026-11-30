@@ -67,7 +67,7 @@ public class AddTransactionDialog extends AppCompatDialogFragment {
                 Toast.makeText(requireContext(), "请输入有效金额", Toast.LENGTH_SHORT).show();
                 return;
             }
-            if (amount <= 0 || amount > 100_000_000) {
+            if (Double.isNaN(amount) || Double.isInfinite(amount) || amount <= 0 || amount > 100_000_000) {
                 Toast.makeText(requireContext(), "金额需大于 0 且不超过 1 亿元", Toast.LENGTH_SHORT).show();
                 return;
             }
