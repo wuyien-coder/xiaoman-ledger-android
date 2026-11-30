@@ -107,7 +107,7 @@ public final class PendingBillStore extends SQLiteOpenHelper {
 
     public synchronized boolean updateCandidate(long id, double amount, String type,
                                                 String merchant, String category) {
-        if (amount <= 0 || amount > 100_000_000 || merchant == null || merchant.trim().isEmpty()
+        if (Double.isNaN(amount) || Double.isInfinite(amount) || amount <= 0 || amount > 100_000_000 || merchant == null || merchant.trim().isEmpty()
                 || category == null || category.trim().isEmpty()
                 || !(Transaction.TYPE_EXPENSE.equals(type) || Transaction.TYPE_INCOME.equals(type))) return false;
         ContentValues values = new ContentValues();
