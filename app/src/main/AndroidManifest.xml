@@ -45,7 +45,7 @@
             </intent-filter>
             <meta-data
                 android:name="android.service.notification.default_filter_types"
-                android:value="1,2" />
+                android:value="alerting|silent" />
         </service>
     </application>
 </manifest>
