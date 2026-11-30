@@ -7,6 +7,9 @@ import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
 import android.widget.Button;
+import android.widget.ArrayAdapter;
+import android.widget.AdapterView;
+import android.widget.Spinner;
 import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -18,6 +21,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.xiaoman.ledger.ai.AgentMemoryStore;
 import com.xiaoman.ledger.ai.AgentSessionStore;
 import com.xiaoman.ledger.ai.AgentSettings;
+import com.xiaoman.ledger.ai.ModelProvider;
 import com.xiaoman.ledger.ai.FinanceAgentClient;
 import com.xiaoman.ledger.ai.FinanceTools;
 import com.xiaoman.ledger.integration.DomesticAppConnector;
@@ -36,9 +40,10 @@ public class AssistantActivity extends AppCompatActivity {
     private AgentSessionStore sessions;
     private AgentMemoryStore memories;
     private EditText baseUrl, model, apiKey, question;
+    private Spinner providerSpinner;
     private TextView chat, status;
     private ScrollView chatScroll;
-    private Button send;
+    private Button send, testConnection;
     private FinanceChartView chart;
     private FinanceAgentClient agent;
     private boolean dataSharingConfirmed = false;
@@ -60,6 +65,7 @@ public class AssistantActivity extends AppCompatActivity {
         sessions = new AgentSessionStore(this);
         memories = new AgentMemoryStore(this);
         agent = new FinanceAgentClient(this);
+        providerSpinner = findViewById(R.id.ai_provider);
         baseUrl = findViewById(R.id.ai_base_url);
         model = findViewById(R.id.ai_model);
         apiKey = findViewById(R.id.ai_api_key);
@@ -69,8 +75,10 @@ public class AssistantActivity extends AppCompatActivity {
         chatScroll = findViewById(R.id.ai_chat_scroll);
         chart = findViewById(R.id.ai_chart);
         send = findViewById(R.id.ai_send);
+        testConnection = findViewById(R.id.ai_test_connection);
         baseUrl.setText(settings.getBaseUrl());
         model.setText(settings.getModel());
+        configureProviderPicker();
         restoreConversation();
         baseUrl.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
@@ -87,6 +95,7 @@ public class AssistantActivity extends AppCompatActivity {
             }
         });
         findViewById(R.id.ai_save).setOnClickListener(v -> saveSettings());
+        testConnection.setOnClickListener(v -> confirmAndTestConnection());
         send.setOnClickListener(v -> confirmAndSend());
         findViewById(R.id.ai_back).setOnClickListener(v -> finish());
         findViewById(R.id.ai_memory).setOnClickListener(v -> showMemoryManager());
@@ -207,12 +216,79 @@ public class AssistantActivity extends AppCompatActivity {
             settings.save(baseUrl.getText().toString(), model.getText().toString(), apiKey.getText().toString());
             apiKey.setText("");
             Toast.makeText(this, "配置已安全保存在本机", Toast.LENGTH_SHORT).show();
-            status.setText("配置已保存 · API Key 使用 Android Keystore 加密");
+            status.setText(ModelProvider.fromId(settings.getProviderId()).getDisplayName()
+                    + " 配置已保存 · API Key 使用 Android Keystore 加密");
+            refreshApiKeyHint();
         } catch (Exception e) {
             Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
+    private void configureProviderPicker() {
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, ModelProvider.displayNames());
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        providerSpinner.setAdapter(adapter);
+        providerSpinner.setSelection(ModelProvider.indexOf(settings.getProviderId()));
+        providerSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                ModelProvider selected = ModelProvider.values()[position];
+                if (selected.getId().equals(settings.getProviderId())) return;
+                settings.setProviderId(selected.getId());
+                baseUrl.setText(settings.getBaseUrl());
+                model.setText(settings.getModel());
+                apiKey.setText("");
+                dataSharingConfirmed = false;
+                consentedEndpoint = "";
+                refreshApiKeyHint();
+                status.setText("已切换到 " + selected.getDisplayName() + "；各服务商的地址、模型和 API Key 独立保存");
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        refreshApiKeyHint();
+    }
+
+    private void refreshApiKeyHint() {
+        apiKey.setHint(settings.hasApiKey() ? "已保存 API Key，留空则沿用" : "填写该服务商 API Key");
+    }
+
+    private void confirmAndTestConnection() {
+        new AlertDialog.Builder(this).setTitle("测试模型连接")
+                .setMessage("将向当前模型服务发送一条固定测试消息“请只回复：连接成功”。不会发送账单、对话历史或本地记忆。是否继续？")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("测试连接", (dialog, which) -> {
+                    String endpoint = baseUrl.getText().toString().trim();
+                    String modelName = model.getText().toString().trim();
+                    String typedKey = apiKey.getText().toString().trim();
+                    try {
+                        settings.save(endpoint, modelName, typedKey);
+                        apiKey.setText("");
+                        refreshApiKeyHint();
+                    } catch (Exception error) {
+                        Toast.makeText(this, error.getMessage(), Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    testConnection.setEnabled(false);
+                    status.setText("正在测试 " + ModelProvider.fromId(settings.getProviderId()).getDisplayName() + " 连接…");
+                    executor.execute(() -> {
+                        try {
+                            String key = settings.getApiKey();
+                            String result = agent.testConnection(endpoint, modelName, key);
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                status.setText(result);
+                                Toast.makeText(this, "模型连接测试成功", Toast.LENGTH_SHORT).show();
+                                testConnection.setEnabled(true);
+                            });
+                        } catch (Exception error) {
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                status.setText("连接测试失败：" + friendlyError(error));
+                                testConnection.setEnabled(true);
+                            });
+                        }
+                    });
+                }).show();
+    }
     private void confirmAndSend() {
         String endpoint = normalizeEndpointForConsent(baseUrl.getText().toString());
         if (!endpoint.equals(normalizeEndpointForConsent(settings.getBaseUrl()))
@@ -260,8 +336,8 @@ public class AssistantActivity extends AppCompatActivity {
         sessions.setTaskStatus("running");
         executor.execute(() -> {
             try {
-                String key = typedKey.isEmpty() ? settings.getApiKey() : typedKey;
-                if (!typedKey.isEmpty()) settings.save(endpoint, modelName, typedKey);
+                settings.save(endpoint, modelName, typedKey);
+                String key = settings.getApiKey();
                 JSONArray requestHistory = new JSONArray();
                 for (int i = 0; i < conversation.length(); i++) requestHistory.put(conversation.getJSONObject(i));
                 requestHistory.put(new JSONObject().put("role", "user").put("content", text));
@@ -283,6 +359,7 @@ public class AssistantActivity extends AppCompatActivity {
                     status.setText("任务状态：已完成 · 本地数据分析完成");
                     send.setEnabled(true);
                     apiKey.setText("");
+                    refreshApiKeyHint();
                 });
             } catch (Exception e) {
                 sessions.setTaskStatus("failed");

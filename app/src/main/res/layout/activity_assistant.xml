@@ -41,10 +41,17 @@
         android:textColor="#668071"
         android:textSize="13sp" />
 
+    <Spinner
+        android:id="@+id/ai_provider"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginTop="8dp"
+        android:background="#FFFFFF" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="4dp"
         android:orientation="horizontal">
         <EditText
             android:id="@+id/ai_base_url"
@@ -84,6 +91,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="保存配置" />
+        <Button
+            android:id="@+id/ai_test_connection"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:text="测试" />
     </LinearLayout>
 
     <LinearLayout
@@ -109,6 +122,13 @@
             android:layout_weight="1"
             android:text="连接国内应用" />
     </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="可切换 DeepSeek、通义千问或自定义兼容接口；各服务商配置相互独立"
+        android:textColor="#668071"
+        android:textSize="10sp" />
 
     <TextView
         android:id="@+id/ai_status"

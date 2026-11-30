@@ -37,6 +37,29 @@ public final class FinanceAgentClient {
         tools = new FinanceTools(context.getApplicationContext());
     }
 
+    /** Sends a minimal prompt only; no ledger, memory, or conversation data is included. */
+    public String testConnection(String baseUrl, String model, String apiKey) throws Exception {
+        if (apiKey == null || apiKey.trim().isEmpty()) throw new IllegalArgumentException("请先填写 API Key");
+        if (model == null || model.trim().isEmpty()) throw new IllegalArgumentException("请填写模型名称");
+        JSONObject payload = new JSONObject().put("model", model.trim())
+                .put("messages", new JSONArray().put(new JSONObject()
+                        .put("role", "user").put("content", "请只回复：连接成功")));
+        Request request = new Request.Builder().url(normalizeEndpoint(baseUrl))
+                .header("Authorization", "Bearer " + apiKey.trim())
+                .header("Content-Type", "application/json")
+                .post(RequestBody.create(payload.toString(), JSON)).build();
+        try (Response response = http.newCall(request).execute()) {
+            String body = response.body() == null ? "" : response.body().string();
+            if (!response.isSuccessful()) throw new IOException("模型服务返回 HTTP " + response.code() + "：" + shortError(body));
+            JSONObject result = new JSONObject(body);
+            JSONArray choices = result.optJSONArray("choices");
+            if (choices == null || choices.length() == 0) throw new IOException("服务已响应，但没有返回模型内容");
+            JSONObject message = choices.getJSONObject(0).optJSONObject("message");
+            if (message == null) throw new IOException("服务返回格式不符合 Chat Completions 规范");
+            String answer = message.optString("content", "").trim();
+            return answer.isEmpty() ? "连接成功，模型已返回响应。" : "连接成功：" + answer;
+        }
+    }
     public String ask(String baseUrl, String model, String apiKey, JSONArray conversation) throws Exception {
         return askDetailed(baseUrl, model, apiKey, conversation).answer;
     }

@@ -8,7 +8,7 @@
 
 - **本地记账**：手动新增收支，账单本地 SQLite 存储。
 - **消费识别**：通知/SMS 解析为待确认候选，用户核对后入账。
-- **AI 财务交流**：多轮中文对话、快捷分析、新对话和本地会话状态。
+- **AI 财务交流**：多轮中文对话、快捷分析、新对话和本地会话状态；支持 DeepSeek、通义千问和自定义 OpenAI 兼容接口切换。
 - **长期记忆**：仅按用户明确要求保存非敏感偏好，可查看、删除和清空。
 - **Function Calling**：月度汇总、分类分析、账单检索、月份对比、趋势、每日支出、分类占比、商户排行、预算状态和记忆管理。
 - **图表分析**：本地数据生成折线图、饼图和横向柱状图，智能体负责解读。
@@ -20,7 +20,7 @@
 - Java 17 / Android SDK 35 / minSdk 26
 - AndroidX、Material Components
 - SQLite、SharedPreferences、Android Keystore
-- OkHttp、OpenAI-compatible Chat Completions + Function Calling
+- OkHttp、多服务商 OpenAI-compatible Chat Completions + Function Calling；服务商独立配置和连接测试
 - 原生 Canvas 图表、Android Sharesheet / FileProvider
 - JUnit 4
 

@@ -15,13 +15,15 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** Stores provider settings locally; the API key is encrypted with an Android Keystore key. */
+/** Stores an independent endpoint/model/API key profile for each provider. */
 public final class AgentSettings {
     private static final String PREFS = "xiaoman_ai_settings";
     private static final String KEY_ALIAS = "xiaoman_ai_api_key";
-    private static final String KEY_BASE_URL = "base_url";
-    private static final String KEY_MODEL = "model";
-    private static final String KEY_SECRET = "encrypted_api_key";
+    private static final String KEY_PROVIDER = "provider_id";
+    // Legacy keys are retained for a one-time migration from the single-provider v3 settings.
+    private static final String LEGACY_BASE_URL = "base_url";
+    private static final String LEGACY_MODEL = "model";
+    private static final String LEGACY_SECRET = "encrypted_api_key";
 
     private final SharedPreferences prefs;
 
@@ -29,12 +31,38 @@ public final class AgentSettings {
         prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    public String getProviderId() {
+        if (prefs.contains(KEY_PROVIDER)) return ModelProvider.fromId(prefs.getString(KEY_PROVIDER, "deepseek")).getId();
+        if (prefs.contains(LEGACY_BASE_URL) || prefs.contains(LEGACY_SECRET)) {
+            prefs.edit().putString(KEY_PROVIDER, "custom").apply();
+            return "custom";
+        }
+        return "deepseek";
+    }
+
+    public void setProviderId(String providerId) {
+        ModelProvider provider = ModelProvider.fromId(providerId);
+        prefs.edit().putString(KEY_PROVIDER, provider.getId()).apply();
+    }
+
+    private String profileKey(String field) {
+        return "profile." + getProviderId() + "." + field;
+    }
+
     public String getBaseUrl() {
-        return prefs.getString(KEY_BASE_URL, "https://api.openai.com/v1");
+        ModelProvider provider = ModelProvider.fromId(getProviderId());
+        return prefs.getString(profileKey("base_url"),
+                provider == ModelProvider.CUSTOM && prefs.contains(LEGACY_BASE_URL)
+                        ? prefs.getString(LEGACY_BASE_URL, provider.getDefaultBaseUrl())
+                        : provider.getDefaultBaseUrl());
     }
 
     public String getModel() {
-        return prefs.getString(KEY_MODEL, "gpt-4o-mini");
+        ModelProvider provider = ModelProvider.fromId(getProviderId());
+        return prefs.getString(profileKey("model"),
+                provider == ModelProvider.CUSTOM && prefs.contains(LEGACY_MODEL)
+                        ? prefs.getString(LEGACY_MODEL, provider.getDefaultModel())
+                        : provider.getDefaultModel());
     }
 
     public void save(String baseUrl, String model, String apiKey) throws Exception {
@@ -46,20 +74,31 @@ public final class AgentSettings {
         validateBaseUrl(normalizedUrl);
         String previousUrl = getBaseUrl() == null ? "" : getBaseUrl().trim().replaceAll("/+$", "");
         if (!normalizedUrl.equals(previousUrl) && (apiKey == null || apiKey.trim().isEmpty())) {
-            throw new IllegalArgumentException("更换模型服务地址后，请重新填写该服务对应的 API Key");
+            throw new IllegalArgumentException("更改 API 地址后，请重新填写该服务对应的 API Key");
         }
         SharedPreferences.Editor editor = prefs.edit()
-                .putString(KEY_BASE_URL, normalizedUrl)
-                .putString(KEY_MODEL, normalizedModel);
+                .putString(profileKey("base_url"), normalizedUrl)
+                .putString(profileKey("model"), normalizedModel);
         if (apiKey != null && !apiKey.trim().isEmpty()) {
-            editor.putString(KEY_SECRET, encrypt(apiKey.trim()));
+            editor.putString(profileKey("secret"), encrypt(apiKey.trim()));
         }
         editor.apply();
     }
 
     public String getApiKey() throws Exception {
-        String encrypted = prefs.getString(KEY_SECRET, null);
+        String encrypted = prefs.getString(profileKey("secret"), null);
+        if (encrypted == null && "custom".equals(getProviderId())) {
+            encrypted = prefs.getString(LEGACY_SECRET, null);
+        }
         return encrypted == null ? "" : decrypt(encrypted);
+    }
+
+    public boolean hasApiKey() {
+        try {
+            return !getApiKey().trim().isEmpty();
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private void validateBaseUrl(String value) {
