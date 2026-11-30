@@ -96,6 +96,15 @@ public class PendingBillsActivity extends AppCompatActivity {
             meta.setTextSize(12);
             card.addView(meta);
 
+            if (hasPossibleDuplicate(row, rows)) {
+                TextView warning = new TextView(this);
+                warning.setText("可能与其他来源的相似记录重复，请核对后再入账");
+                warning.setTextColor(0xFF9A5B16);
+                warning.setTextSize(12);
+                warning.setPadding(0, 6, 0, 0);
+                card.addView(warning);
+            }
+
             LinearLayout actions = new LinearLayout(this);
             actions.setGravity(Gravity.END);
             Button edit = new Button(this);
@@ -119,6 +128,20 @@ public class PendingBillsActivity extends AppCompatActivity {
             actions.addView(confirm);
             card.addView(actions);
         }
+    }
+
+    private boolean hasPossibleDuplicate(PendingBillStore.Candidate row,
+                                         List<PendingBillStore.Candidate> rows) {
+        if (row.merchant == null || row.merchant.trim().isEmpty()
+                || "支付通知".equals(row.merchant) || "短信账单".equals(row.merchant)
+                || "银行短信".equals(row.merchant)) return false;
+        for (PendingBillStore.Candidate other : rows) {
+            if (other.id == row.id || other.source.equals(row.source)) continue;
+            if (!row.type.equals(other.type) || !row.merchant.equals(other.merchant)) continue;
+            if (Math.abs(row.amount - other.amount) < 0.01
+                    && Math.abs(row.timestamp - other.timestamp) <= 300_000L) return true;
+        }
+        return false;
     }
 
     private void showEditDialog(PendingBillStore.Candidate row) {
