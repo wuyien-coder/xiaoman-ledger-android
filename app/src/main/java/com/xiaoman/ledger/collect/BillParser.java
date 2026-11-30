@@ -46,6 +46,8 @@ public final class BillParser {
         boolean incomeSignal = text.contains("收款成功") || text.contains("已收款") || text.contains("入账")
                 || text.contains("收入") || text.contains("工资") || text.contains("奖金")
                 || text.contains("利息") || text.contains("返现");
+        // A bare transfer notification has no reliable direction; do not guess its ledger type.
+        if (text.contains("转账") && !expenseSignal && !incomeSignal) return null;
         boolean income = refund || (!expenseSignal && incomeSignal);
         String type = income ? Transaction.TYPE_INCOME : Transaction.TYPE_EXPENSE;
         String merchant = extractMerchant(text, source);
