@@ -76,6 +76,11 @@ public class AssistantActivity extends AppCompatActivity {
 
     private void confirmAndSend() {
         String endpoint = normalizeEndpointForConsent(baseUrl.getText().toString());
+        if (!endpoint.equals(normalizeEndpointForConsent(settings.getBaseUrl()))
+                && apiKey.getText().toString().trim().isEmpty()) {
+            apiKey.setError("更换模型服务地址后，请先填写该服务对应的 API Key");
+            return;
+        }
         if (dataSharingConfirmed && endpoint.equals(consentedEndpoint)) {
             sendQuestion();
             return;
