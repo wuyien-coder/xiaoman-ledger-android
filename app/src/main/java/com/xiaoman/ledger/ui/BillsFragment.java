@@ -66,8 +66,39 @@ public class BillsFragment extends Fragment implements MainActivity.Refreshable 
     @Override
     public void refreshData() {
         if (getView() == null || adapter == null) return;
-        List<Transaction> transactions = TransactionDbHelper.getInstance(requireContext()).query(filter, search);
+        Bundle args = getArguments();
+        String effectiveType = args != null && args.getString("filter_type") != null
+                ? args.getString("filter_type") : filter;
+        String effectiveSearch = args != null && args.getString("filter_search") != null
+                ? args.getString("filter_search") : search;
+        String monthKey = args == null ? "" : args.getString("filter_month", "");
+        List<Transaction> transactions;
+        if (monthKey != null && monthKey.length() >= 7) {
+            try {
+                int year = Integer.parseInt(monthKey.substring(0, 4));
+                int month = Integer.parseInt(monthKey.substring(5, 7)) - 1;
+                transactions = TransactionDbHelper.getInstance(requireContext()).getMonth(year, month);
+                List<Transaction> matched = new java.util.ArrayList<>();
+                for (Transaction transaction : transactions) {
+                    if (!"all".equals(effectiveType) && !effectiveType.equals(transaction.getType())) continue;
+                    String needle = effectiveSearch == null ? "" : effectiveSearch.trim();
+                    if (!needle.isEmpty() && !(contains(transaction.getMerchant(), needle)
+                            || contains(transaction.getCategory(), needle)
+                            || contains(transaction.getNote(), needle))) continue;
+                    matched.add(transaction);
+                }
+                transactions = matched;
+            } catch (NumberFormatException exception) {
+                transactions = TransactionDbHelper.getInstance(requireContext()).query(effectiveType, effectiveSearch);
+            }
+        } else {
+            transactions = TransactionDbHelper.getInstance(requireContext()).query(effectiveType, effectiveSearch);
+        }
         adapter.submitList(transactions);
         getView().findViewById(R.id.text_bill_empty).setVisibility(transactions.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private static boolean contains(String value, String needle) {
+        return value != null && value.contains(needle);
     }
 }

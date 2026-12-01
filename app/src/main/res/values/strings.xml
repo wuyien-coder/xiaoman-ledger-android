@@ -4,7 +4,47 @@
     <string name="nav_overview">总览</string>
     <string name="nav_bills">账单</string>
     <string name="nav_collection">采集</string>
+    <string name="nav_assistant">助手</string>
     <string name="add_bill">记一笔</string>
     <string name="sms_permission_rationale">小满记账只在本机读取可能是账单的短信，解析后仅保存金额、商户、分类和时间，不保存短信原文，也不会上传数据。</string>
     <string name="notification_permission_rationale">开启通知监听后，小满记账只读取微信支付、支付宝等已安装支付应用的账单通知，并在本机解析。你可以在系统设置中随时关闭。</string>
+
+    <!-- 4.0.0 assistant: local-first, optional direct model call -->
+    <string name="assistant_title">智能助手</string>
+    <string name="assistant_subtitle">先在本机理解，必要时才直连模型</string>
+    <string name="assistant_input_hint">试试：近半年支出趋势怎么样？</string>
+    <string name="assistant_send">发送</string>
+    <string name="assistant_local_label">本地解读</string>
+    <string name="assistant_gateway_label">直连解读</string>
+    <string name="assistant_gateway_switch">AI 增强（直连模型，默认关闭）</string>
+    <string name="assistant_gateway_privacy_title">开启联网解读？</string>
+    <string name="assistant_gateway_privacy">仅发送枚举化的意图、时间范围、收支类型、分类和指标；不会发送金额、商户、备注、账单时间、原文或明细。密钥仅存本机、直连模型服务商（DeepSeek）、账目明细绝不上云；不需要启动任何电脑后端，随时可以撤回。</string>
+    <string name="assistant_gateway_agree">同意并开启</string>
+    <string name="assistant_gateway_decline">保持本地</string>
+    <string name="assistant_withdraw">关闭增强开关</string>
+    <string name="assistant_key_hint">粘贴模型 API Key（仅存本机）</string>
+    <string name="assistant_key_save">保存密钥</string>
+    <string name="assistant_key_delete">删除密钥</string>
+    <string name="assistant_key_mask">本机密钥：****%1$s（仅本机可见）</string>
+    <string name="assistant_key_none">本机密钥：未配置</string>
+    <string name="assistant_status_no_key">当前：完全本地 · 未配置密钥</string>
+    <string name="assistant_status_enabled">当前：AI 增强已开启（可随时关闭）</string>
+    <string name="assistant_status_disabled">当前：已配置密钥 · 增强关闭 · 账目明细绝不上云</string>
+    <string name="assistant_key_empty">请先粘贴 API Key</string>
+    <string name="assistant_key_saved">密钥已保存；本机加密存储，可随时删除。</string>
+    <string name="assistant_key_delete_confirm">删除后本机密钥不可恢复，且立即停止联网。是否继续？</string>
+    <string name="assistant_key_deleted">密钥已删除；已停止联网，账目仍只在本机。</string>
+    <string name="assistant_gateway_need_key">请先填写 API Key 再开启 AI 增强。</string>
+    <string name="assistant_key_unavailable">本机安全存储不可用，只能使用本地模式。</string>
+    <string name="assistant_confirm_title">确认这笔账</string>
+    <string name="assistant_confirm">确认记账</string>
+    <string name="assistant_cancel">取消</string>
+    <string name="assistant_revert_category">改回原分类</string>
+    <string name="assistant_sample_hint">样本不足，已用本地解读：解读建议至少需要 5 笔确认账，趋势至少需要 2 个月且每月 3 笔。</string>
+    <string name="assistant_about">关于</string>
+
+    <string name="about_title">关于小满记账</string>
+    <string name="about_privacy">账单明细始终留在本机。密钥仅存本机、直连模型服务商（DeepSeek）、账目明细绝不上云；只有你主动开启 AI 增强并填写密钥时才会联网，且只发送枚举化意图与时间/分类范围。无账号体系，无本机后端依赖。</string>
+    <string name="about_changelog">查看更新日志</string>
+    <string name="about_close">关闭</string>
 </resources>

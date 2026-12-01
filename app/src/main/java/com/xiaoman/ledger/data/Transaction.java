@@ -6,6 +6,7 @@ public class Transaction {
     public static final String SOURCE_SMS = "sms";
     public static final String SOURCE_NOTIFICATION = "notification";
     public static final String SOURCE_MANUAL = "manual";
+    public static final String SOURCE_MANUAL_NL = "manual_nl";
 
     private long id;
     private double amount;

@@ -1,0 +1,76 @@
+"""Graph-level tests: guard rails and fallback behaviour."""
+from __future__ import annotations
+
+import re
+
+from app import VERSION
+from config import ALLOWED_CHART_KEYS, REGISTERED_PLACEHOLDERS
+from graph.builder import run_graph
+from graph.nodes import fallback
+from llm import LLMError, LLMTimeout
+
+BASE = {
+    "request_id": "uuid-graph",
+    "client_version": VERSION,
+    "locale": "zh-CN",
+    "intent": "CHART",
+    "slots": {"period": "LAST_6M", "type": "expense", "chart_type": "line",
+              "dimension": "month", "aggregation": "sum"},
+}
+
+
+class FakeLLM:
+    def __init__(self, payload=None, error=None):
+        self.payload = payload or {}
+        self.error = error
+
+    def generate(self, prompt: str):
+        if self.error:
+            raise self.error
+        return self.payload
+
+
+def test_llm_failure_uses_safe_fallback():
+    state = run_graph(BASE, llm=FakeLLM(error=LLMError("down")))
+    assert state["error_code"] == "50001"
+    assert state["fallback"] is True
+    assert not re.search(r"\d", state["narrative"])
+    assert set(state["metrics"]).issubset(REGISTERED_PLACEHOLDERS)
+
+
+def test_timeout_maps_to_50002():
+    state = run_graph(BASE, llm=FakeLLM(error=LLMTimeout("late")))
+    assert state["error_code"] == "50002"
+
+
+def test_unregistered_placeholder_is_rejected():
+    payload = {
+        "narrative": " expenditure {{secret_metric}}",
+        "metrics": ["secret_metric"],
+        "advice": [],
+    }
+    state = run_graph(BASE, llm=FakeLLM(payload))
+    assert state["error_code"] == "40003"
+
+
+def test_chart_plan_has_no_measurement_fields():
+    state = run_graph(
+        BASE,
+        llm=FakeLLM({"narrative": "{{trend_direction}}", "metrics": ["trend_direction"], "advice": []}),
+    )
+    assert state["error_code"] == "0"
+    assert set(state["chart_config"]).issubset(ALLOWED_CHART_KEYS)
+    assert "amount" not in state["chart_config"]
+    assert "total" not in state["chart_config"]
+
+
+def test_forbidden_slot_is_rejected_by_graph():
+    state = dict(BASE, slots=dict(BASE["slots"], raw_text="午餐花了三十元"))
+    result = run_graph(state, llm=FakeLLM())
+    assert result["error_code"] == "40003"
+
+
+def test_fallback_node_is_digit_free():
+    result = fallback({})
+    assert not re.search(r"\d", result["narrative"])
+    assert set(result["metrics"]).issubset(REGISTERED_PLACEHOLDERS)

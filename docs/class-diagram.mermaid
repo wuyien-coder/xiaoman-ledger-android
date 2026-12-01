@@ -1,0 +1,130 @@
+classDiagram
+    direction LR
+
+    %% ==================== Android 密钥存储层（新增） ====================
+    class SecretStore {
+        <<interface>>
+        +String getApiKey()
+        +boolean hasApiKey()
+        +void saveApiKey(String apiKey)
+        +void clearApiKey()
+        +String getLocalMask()
+    }
+    class KeystoreSecretStore {
+        -SharedPreferences encryptedPrefs
+        -String PREF_NAME = "xiaoman_secure_secret"
+        -String KEY_API_KEY = "llm_api_key"
+        +KeystoreSecretStore(Context ctx)
+        +String getApiKey()
+        +boolean hasApiKey()
+        +void saveApiKey(String apiKey)
+        +void clearApiKey()
+        +String getLocalMask()
+        -MasterKey buildMasterKey()$
+    }
+    class LegacyAccountPurger {
+        -Context ctx
+        +LegacyAccountPurger(Context ctx)
+        +void purgeIfNeeded()
+        -void deleteLegacySecureAccountPrefsFile()
+        -void removePrefsAccountMirrors()
+        -void markPurged()
+    }
+    SecretStore <|.. KeystoreSecretStore : implements
+    KeystoreSecretStore ..> LegacyAccountPurger : first-launch cleanup
+
+    %% ==================== Android 直连模型客户端（重写） ====================
+    class GatewayClient {
+        -String endpointUrl
+        -String model
+        -SecretStore secretStore
+        -volatile HttpsURLConnection activeConnection
+        +GatewayClient(SecretStore secretStore)
+        +GatewayClient(String endpointUrl, String model, SecretStore secretStore)
+        +boolean isConfigured()
+        +InferResponse infer(InferRequest request)
+        #InferResponse sendOnce(String apiKey, InferRequest request)$
+        +void cancel()
+    }
+    class GatewayContract {
+        <<utility>>
+        +String CLIENT_VERSION = BuildConfig.VERSION_NAME
+        +String MODEL_ENDPOINT = "https://api.deepseek.com/v1/chat/completions"
+        +String MODEL_NAME = "deepseek-flash"
+        +String AUTH_HEADER = "Authorization"
+        +String AUTH_SCHEME = "Bearer "
+        +InferRequest from(AgentState state, String requestId)$
+        +InferResponse parseChatCompletion(String json, String requestId)$
+        +String errorCodeFromHttp(int status)$
+    }
+    class InferRequest {
+        +String toJson()
+        -Map slots
+    }
+    class InferResponse {
+        +boolean isSuccess()
+        +String getErrorCode()
+        +Data getData()
+    }
+    GatewayClient --> SecretStore : reads api key per request
+    GatewayClient --> GatewayContract : build body / parse OpenAI response
+    GatewayContract *-- InferRequest
+    GatewayContract *-- InferResponse
+    note for GatewayClient "Direct HTTPS to MODEL_ENDPOINT with Authorization: Bearer <key>. No FastAPI hop. Ledger details never in body."
+
+    %% ==================== Android Prefs / Agent / UI ====================
+    class Prefs {
+        -SharedPreferences prefs
+        +boolean isGatewayEnabled()
+        +void setGatewayEnabled(boolean value)
+        +void clearLegacyAccountFields()
+        +boolean isLegacyPurged()
+        +void setLegacyPurged(boolean value)
+    }
+    class AgentContext {
+        -GatewayClient gateway
+        -boolean gatewayEnabled
+        +GatewayClient getGateway()
+        +boolean isGatewayEnabled()
+    }
+    class LiteAgent {
+        +AgentResult submit(String text)
+        +AgentResult confirm(Double amount, String category)
+        +void cancel()
+        +void withdraw()
+    }
+    class AnalyzeTool {
+        +AgentResult run(AgentState state, AgentContext context)
+    }
+    class AssistantFragment {
+        -SecretStore secretStore
+        -GatewayClient gateway
+        -LiteAgent agent
+        +void onApiKeySaved(String key)
+        +void onApiKeyDeleted()
+        +void requestGatewayConsent()
+        +void refreshData()
+        -void rebuildAgent()
+    }
+    AssistantFragment --> SecretStore
+    AssistantFragment --> GatewayClient : creates with secretStore
+    AssistantFragment --> LiteAgent
+    LiteAgent --> AgentContext
+    AgentContext --> GatewayClient
+    LiteAgent --> AnalyzeTool
+    AnalyzeTool ..> SecretStore : hasApiKey() gate before network
+    note for AssistantFragment "Inline key controls: edit_llm_key / button_key_save / button_key_delete / text_key_status. Key never in Prefs or logs."
+
+    %% ==================== agent-server（历史归档，非 4.0.0 运行时） ====================
+    class ArchivedHealthApp {
+        <<module : agent-server/app.py>>
+        +dict health()$
+    }
+    note for ArchivedHealthApp "Only /health remains for historical demo. No infer/auth/account routes. Not built or launched by Android."
+
+    class DeepSeek {
+        <<external>>
+        +String POST /v1/chat/completions
+    }
+    GatewayClient ..> DeepSeek : HTTPS + Bearer key + whitelisted prompt
+    DeepSeek ..> GatewayClient : choices[0].message.content (JSON)

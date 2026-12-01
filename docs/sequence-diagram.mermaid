@@ -1,0 +1,130 @@
+%% 场景 1：首次填密钥 → 同意隐私告知 → 自动开启（App 直连模型）
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant AF as AssistantFragment
+    participant SS as KeystoreSecretStore
+    participant PR as Prefs
+    participant GC as GatewayClient
+    U->>AF: 在 edit_llm_key 粘贴 API Key，点 button_key_save
+    AF->>AF: 弹隐私告知（密钥仅存本机/直连模型/明细不上云）
+    U->>AF: 点击「同意并开启」
+    AF->>SS: saveApiKey(key)
+    SS->>SS: MasterKey(AES256_GCM) + EncryptedSharedPreferences 加密落盘
+    SS-->>AF: 保存成功（内存 key 变量即弃）
+    AF->>AF: 清空 edit_llm_key，text_key_status 显示本地掩码
+    AF->>PR: setGatewayEnabled(true)
+    AF->>GC: rebuildAgent(new GatewayClient(secretStore))
+    AF->>AF: refreshData() → 三态文案「AI 增强已开启（可随时关闭）」
+    Note over AF,GC: 无需启动电脑后端即可联网；账目明细仍只在本机
+
+%% 场景 2：冷启动恢复密钥（重启免重输）
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant AF as AssistantFragment
+    participant SS as KeystoreSecretStore
+    participant PR as Prefs
+    participant GC as GatewayClient
+    U->>AF: 冷启动 App / 打开助手 Tab
+    AF->>SS: hasApiKey()
+    SS-->>AF: true（Keystore 恢复，用户无需重输）
+    AF->>PR: isGatewayEnabled()
+    PR-->>AF: true / false
+    AF->>GC: new GatewayClient(secretStore)（内置端点/模型为编译常量）
+    AF->>AF: rebuildAgent + refreshData() → 对应三态文案
+    Note over AF: 掩码可见但明文不可见；关闭开关无需再次输入密钥
+
+%% 场景 3：删除密钥 → 立即断网 → 状态回完全本地
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant AF as AssistantFragment
+    participant AG as LiteAgent
+    participant GC as GatewayClient
+    participant SS as KeystoreSecretStore
+    participant PR as Prefs
+    U->>AF: 点 button_key_delete → 二次确认
+    U->>AF: 确认删除
+    AF->>AG: cancel()
+    AG->>GC: cancel() → disconnect() 中止在途请求
+    AF->>SS: clearApiKey() → 清空 Keystore 条目
+    SS-->>AF: cleared
+    AF->>PR: setGatewayEnabled(false)
+    AF->>GC: rebuildAgent(new GatewayClient(...), enabled=false)
+    AF->>AF: refreshData() →「完全本地 · 未配置密钥」
+    Note over AG,GC: 之后所有提问走本地模板，零网络请求
+
+%% 场景 4：未填密钥 / 失败 / 模型错误 → 一律本地降级并 UI 标注
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant AF as AssistantFragment
+    participant AG as LiteAgent
+    participant AT as AnalyzeTool
+    participant GC as GatewayClient
+    U->>AF: 提问「近半年趋势怎么样」
+    AF->>AG: submit(text)（后台单线程）
+    AG->>AG: Nlu.parse + 工具编排（全部本地）
+    AG->>AT: run(state, context)
+    AT->>AT: 本地模板先算好 fallback
+    AT->>GC: isConfigured() / secretStore.hasApiKey()
+    alt 未填密钥 / 开关关闭
+        GC-->>AT: false
+        AT-->>AG: AgentResult.local(fallback, 50302)
+    else 已开启但网络/模型失败
+        AT->>GC: infer(request)
+        GC-->>AT: InferResponse.failure(50001/50002/42901/40003)
+        AT-->>AG: AgentResult.local(fallback, errorCode)
+    end
+    AG-->>AF: AgentResult（本地，不抛异常）
+    AF->>AF: 显示本地解读 +「本地解读」标注 + 本地图表
+    Note over AF: 无原始异常/堆栈、无崩溃；助手页与 4 Tab 正常
+
+%% 场景 5：联网 infer 端到端 —— App 直连 DeepSeek（无 FastAPI 跳）
+sequenceDiagram
+    autonumber
+    participant AT as AnalyzeTool
+    participant GC as Android GatewayClient
+    participant SS as KeystoreSecretStore
+    participant GC2 as GatewayContract
+    participant DS as api.deepseek.com/v1/chat/completions
+    AT->>GC: infer(InferRequest.from(state))
+    GC->>SS: getApiKey()
+    SS-->>GC: apiKey（内存）
+    GC->>GC2: build body（intent + 白名单 slots + 占位符指令；无账目明细）
+    GC->>DS: POST HTTPS，Authorization: Bearer <key>
+    alt HTTP 401/403/4xx/5xx 或超时
+        DS-->>GC: 错误状态
+        GC->>GC2: errorCodeFromHttp → 50001/50002/42901
+        GC-->>AT: failure（本地降级）
+    else HTTP 200
+        DS-->>GC: choices[0].message.content（JSON 字符串）
+        GC->>GC2: parseChatCompletion(content)
+        alt 含数字/未注册占位符/非法 chart_config
+            GC2-->>GC: failure(40003)
+            GC-->>AT: failure（本地降级）
+        else 通过校验
+            GC2-->>GC: InferResponse success(Data)
+            GC-->>AT: success → SafeFormatter 用本机数值注入占位符
+        end
+    end
+    Note over GC,DS: 密钥只在 Authorization 头；不进 URL/body/log；服务端无账号、无常驻数据库
+
+%% 场景 6：3.0.x 升级首启 —— 幂等清理旧账号数据
+sequenceDiagram
+    autonumber
+    participant AF as AssistantFragment
+    participant LP as LegacyAccountPurger
+    participant PR as Prefs
+    participant FS as 文件系统/Keystore
+    AF->>LP: purgeIfNeeded()（首启）
+    LP->>PR: isLegacyPurged()
+    alt 已清理
+        PR-->>LP: true → 直接返回（幂等）
+    else 未清理
+        LP->>FS: 删除整个 xiaoman_secure_account 文件
+        LP->>PR: clearLegacyAccountFields()（账号镜像字段）
+        LP->>PR: setLegacyPurged(true)
+        Note over LP: 不迁移旧账号数据；旧 MasterKey alias 随文件删除一并失效
+    end

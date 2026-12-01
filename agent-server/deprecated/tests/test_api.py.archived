@@ -1,0 +1,117 @@
+"""API-level tests for the frozen request/response contract (14 baseline cases)."""
+from __future__ import annotations
+
+import re
+
+from app import VERSION, app
+from llm import LLMError, LLMTimeout
+
+
+class FakeLLM:
+    def __init__(self, payload=None, error=None):
+        self.payload = payload or {}
+        self.error = error
+
+    def generate(self, prompt: str):
+        if self.error is not None:
+            raise self.error
+        return self.payload
+
+
+VALID = {
+    "schema_version": 1,
+    "request_id": "uuid-1",
+    "client_version": VERSION,
+    "locale": "zh-CN",
+    "intent": "ANALYSIS",
+    "slots": {
+        "period": "LAST_6M",
+        "type": "expense",
+        "category": "ALL",
+        "metric": "TREND",
+        "chart_type": "line",
+        "dimension": "month",
+        "aggregation": "sum",
+    },
+}
+
+GOOD_PAYLOAD = {
+    "narrative": "近半年支出{{trend_direction}}，最大类别为{{top_category}}，占比{{top_category_pct}}。",
+    "metrics": ["trend_direction", "top_category", "top_category_pct"],
+    "advice": ["给{{top_category}}设一个月度上限"],
+    "chart_config": {
+        "type": "line", "dimension": "month", "aggregation": "sum",
+        "metric": "expense", "period": "LAST_6M", "title_key": "trend_6m", "limit": 6,
+    },
+}
+
+
+def test_health(auth_client):
+    response = auth_client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+    assert response.json()["version"] == VERSION
+
+
+def test_forbidden_top_level_field_is_rejected(auth_client):
+    payload = dict(VALID)
+    payload["amount"] = 99.5
+    body = auth_client.post("/v1/agent/infer", json=payload).json()
+    assert body["error_code"] == "40003"
+    assert body["data"] is None
+
+
+def test_forbidden_slot_field_is_rejected(auth_client):
+    payload = dict(VALID)
+    payload["slots"] = dict(VALID["slots"], merchant="星巴克")
+    body = auth_client.post("/v1/agent/infer", json=payload).json()
+    assert body["error_code"] == "40003"
+    assert body["data"] is None
+
+
+def test_unsupported_intent_maps_to_40002(auth_client):
+    payload = dict(VALID, intent="MAKE_COFFEE")
+    body = auth_client.post("/v1/agent/infer", json=payload).json()
+    assert body["error_code"] == "40002"
+    assert body["data"] is None
+
+
+def test_success_response_has_only_placeholders_and_protocol_chart(auth_client):
+    app.state.llm = FakeLLM(GOOD_PAYLOAD)
+    response = auth_client.post("/v1/agent/infer", json=VALID)
+    body = response.json()
+    assert response.status_code == 200
+    assert body["error_code"] == "0"
+    assert body["data"]["narrative"].count("{{") == 3
+    assert not re.search(r"\d", body["data"]["narrative"])
+    assert all(
+        key in {"type", "dimension", "aggregation", "metric", "period", "title_key", "limit"}
+        for key in body["data"]["chart_config"]
+    )
+
+
+def test_digits_in_model_output_are_rejected(auth_client):
+    bad = dict(GOOD_PAYLOAD, narrative="本月支出 123 元，{{top_category}}。")
+    app.state.llm = FakeLLM(bad)
+    body = auth_client.post("/v1/agent/infer", json=VALID).json()
+    assert body["error_code"] == "40003"
+    assert body["data"] is None
+
+
+def test_illegal_chart_field_is_rejected(auth_client):
+    bad = dict(GOOD_PAYLOAD)
+    bad["chart_config"] = dict(GOOD_PAYLOAD["chart_config"], amount=12)
+    app.state.llm = FakeLLM(bad)
+    body = auth_client.post("/v1/agent/infer", json=VALID).json()
+    assert body["error_code"] == "40003"
+
+
+def test_llm_failure_degrades_with_error_code(auth_client):
+    app.state.llm = FakeLLM(error=LLMError("model down"))
+    body = auth_client.post("/v1/agent/infer", json=VALID).json()
+    assert body["error_code"] == "50001"
+    assert body["data"] is None
+
+    app.state.llm = FakeLLM(error=LLMTimeout("timed out"))
+    body = auth_client.post("/v1/agent/infer", json=VALID).json()
+    assert body["error_code"] == "50002"

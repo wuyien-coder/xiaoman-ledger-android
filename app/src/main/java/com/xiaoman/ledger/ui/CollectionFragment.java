@@ -80,6 +80,8 @@ public class CollectionFragment extends Fragment implements MainActivity.Refresh
                     refreshData();
                     Toast.makeText(requireContext(), "本机账单已清除", Toast.LENGTH_SHORT).show();
                 }).show());
+        view.findViewById(R.id.button_about).setOnClickListener(action ->
+                new AboutDialog().show(getParentFragmentManager(), "about"));
         refreshData();
     }
 

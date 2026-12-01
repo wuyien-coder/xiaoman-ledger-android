@@ -1,0 +1,49 @@
+"""Alembic round-trip: upgrade head -> downgrade base -> upgrade head."""
+from __future__ import annotations
+
+import os
+import tempfile
+import uuid
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
+
+SERVER_ROOT = Path(__file__).resolve().parents[1]
+APP_TABLES = {"users", "refresh_tokens", "user_keys", "account_prefs"}
+
+
+def _config(url: str) -> Config:
+    cfg = Config(str(SERVER_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(SERVER_ROOT / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", url)
+    return cfg
+
+
+def _table_names(url: str) -> set[str]:
+    engine = create_engine(url)
+    try:
+        return set(inspect(engine).get_table_names())
+    finally:
+        engine.dispose()
+
+
+def test_migration_roundtrip(monkeypatch):
+    url = "sqlite:///" + str(
+        Path(tempfile.gettempdir()) / f"xiaoman_migration_{uuid.uuid4().hex}.db"
+    ).replace("\\", "/")
+    monkeypatch.setenv("DATABASE_URL", url)
+    cfg = _config(url)
+
+    command.upgrade(cfg, "head")
+    assert APP_TABLES.issubset(_table_names(url))
+
+    command.downgrade(cfg, "base")
+    remaining = _table_names(url)
+    assert APP_TABLES.isdisjoint(remaining)
+    assert remaining <= {"alembic_version"}
+
+    command.upgrade(cfg, "head")
+    assert APP_TABLES.issubset(_table_names(url))
+    os.remove(url[len("sqlite:///"):])

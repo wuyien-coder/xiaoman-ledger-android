@@ -1,0 +1,168 @@
+"""Account registration, login, token rotation and deletion tests."""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import jwt
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app import app
+from database import get_engine
+from models import AccountPref, RefreshToken, User, UserKey
+
+
+def _email() -> str:
+    return f"auth_{uuid.uuid4().hex[:12]}@example.com"
+
+
+def _register(client: TestClient, email: str, password: str = "Str0ng-Passphrase-2026") -> dict:
+    response = client.post("/v1/auth/register", json={"email": email, "password": password})
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+def _header(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_register_normalises_email_and_returns_tokens():
+    with TestClient(app) as client:
+        data = _register(client, "  Mixed.Case@Example.COM  ")
+        assert data["email"] == "mixed.case@example.com"
+        assert data["access_token"] and data["refresh_token"]
+        response = client.get("/v1/account/me", headers=_header(data["access_token"]))
+    assert response.status_code == 200
+    assert response.json()["data"]["email"] == "mixed.case@example.com"
+
+
+def test_duplicate_email_is_rejected():
+    email = _email()
+    with TestClient(app) as client:
+        _register(client, email)
+        response = client.post("/v1/auth/register", json={
+            "email": email.upper(), "password": "Another-Strong-Pass-2026"
+        })
+    assert response.status_code == 409
+    assert response.json()["error_code"] == "40901"
+
+
+def test_invalid_email_and_weak_password():
+    with TestClient(app) as client:
+        bad_email = client.post("/v1/auth/register", json={
+            "email": "not-an-email", "password": "Str0ng-Passphrase-2026"
+        })
+        weak = client.post("/v1/auth/register", json={
+            "email": _email(), "password": "short"
+        })
+    assert bad_email.status_code == 422
+    assert bad_email.json()["error_code"] == "42201"
+    assert weak.status_code == 422
+    assert weak.json()["error_code"] == "42202"
+
+
+def test_extra_fields_are_forbidden():
+    with TestClient(app) as client:
+        response = client.post("/v1/auth/register", json={
+            "email": _email(), "password": "Str0ng-Passphrase-2026", "is_admin": True
+        })
+    assert response.status_code in {400, 422}
+    assert response.json()["error_code"] in {"40001", "42201"}
+
+
+def test_login_with_wrong_password_is_40103():
+    email = _email()
+    with TestClient(app) as client:
+        _register(client, email)
+        response = client.post("/v1/auth/login", json={
+            "email": email, "password": "Definitely-Wrong-2026"
+        })
+    assert response.status_code == 401
+    assert response.json()["error_code"] == "40103"
+
+
+def test_refresh_rotates_and_reuse_revokes_family():
+    with TestClient(app) as client:
+        data = _register(client, _email())
+        first = data["refresh_token"]
+        rotated = client.post("/v1/auth/refresh", json={"refresh_token": first})
+        assert rotated.status_code == 200, rotated.text
+        second = rotated.json()["data"]["refresh_token"]
+        assert second != first
+        reuse = client.post("/v1/auth/refresh", json={"refresh_token": first})
+        assert reuse.status_code == 401
+        assert reuse.json()["error_code"] == "40101"
+        revoked = client.post("/v1/auth/refresh", json={"refresh_token": second})
+        assert revoked.status_code == 401
+        assert revoked.json()["error_code"] == "40101"
+        with get_engine().connect() as connection:
+            rows = connection.execute(
+                select(RefreshToken.token_hash, RefreshToken.revoked_at)
+            ).all()
+        assert rows and all(row.revoked_at is not None for row in rows)
+
+
+def test_expired_access_token_is_40102():
+    with TestClient(app) as client:
+        data = _register(client, _email())
+        now = datetime.now(timezone.utc)
+        expired = jwt.encode({
+            "sub": data["user_id"], "iat": now - timedelta(hours=2),
+            "exp": now - timedelta(hours=1), "iss": "xiaoman-ledger", "typ": "access",
+        }, "unit-test-jwt-secret-not-for-production", algorithm="HS256")
+        response = client.get("/v1/account/me", headers=_header(expired))
+    assert response.status_code == 401
+    assert response.json()["error_code"] == "40102"
+
+
+def test_missing_bearer_token_is_40101():
+    with TestClient(app) as client:
+        response = client.get("/v1/account/me")
+    assert response.status_code == 401
+    assert response.json()["error_code"] == "40101"
+
+
+def test_logout_revokes_family():
+    with TestClient(app) as client:
+        data = _register(client, _email())
+        response = client.post("/v1/auth/logout", json={"refresh_token": data["refresh_token"]})
+        assert response.status_code == 200
+        again = client.post("/v1/auth/refresh", json={"refresh_token": data["refresh_token"]})
+        assert again.status_code == 401
+        assert again.json()["error_code"] == "40101"
+
+
+def test_auth_rate_limit_returns_42902():
+    email = _email()
+    with TestClient(app) as client:
+        codes = []
+        for _ in range(6):
+            response = client.post("/v1/auth/login", json={
+                "email": email, "password": "Wrong-But-Long-Password"
+            })
+            codes.append(response.json()["error_code"])
+    assert codes[:5] == ["40103"] * 5
+    assert codes[5] == "42902"
+
+
+def test_delete_account_cascades_and_keeps_no_account_rows():
+    with TestClient(app) as client:
+        data = _register(client, _email())
+        headers = _header(data["access_token"])
+        client.put("/v1/account/key", json={"api_key": "sk-delete-me-4321"}, headers=headers)
+        client.put("/v1/account/prefs", json={"gateway_enabled": True, "model": "custom-model"},
+                   headers=headers)
+        response = client.request(
+            "DELETE", "/v1/account", headers=headers,
+            json={"password": "Str0ng-Passphrase-2026"},
+        )
+        assert response.status_code == 200, response.text
+        with get_engine().connect() as connection:
+            user_id = data["user_id"]
+            assert connection.execute(select(User).where(User.id == user_id)).first() is None
+            assert connection.execute(select(UserKey).where(UserKey.user_id == user_id)).first() is None
+            assert connection.execute(select(AccountPref).where(AccountPref.user_id == user_id)).first() is None
+            assert connection.execute(select(RefreshToken).where(RefreshToken.user_id == user_id)).first() is None
+        after = client.get("/v1/account/me", headers=headers)
+    assert after.status_code == 401

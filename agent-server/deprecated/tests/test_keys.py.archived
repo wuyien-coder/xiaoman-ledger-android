@@ -1,0 +1,149 @@
+"""Envelope encryption, masked key responses and per-user isolation tests."""
+from __future__ import annotations
+
+import uuid
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+
+from app import VERSION, app
+from config import get_settings
+from crypto import mask_key, open_user_key, seal_user_key, unwrap_dek
+from database import get_engine
+from models import UserKey
+
+SECRET = "sk-super-secret-value-9876"
+VALID = {
+    "schema_version": 1,
+    "request_id": "key-test-1",
+    "client_version": VERSION,
+    "locale": "zh-CN",
+    "intent": "ANALYSIS",
+    "slots": {"period": "LAST_6M", "type": "expense", "category": "ALL",
+              "metric": "TREND", "chart_type": "line", "dimension": "month",
+              "aggregation": "sum"},
+}
+
+
+def _register(client: TestClient) -> dict:
+    email = f"key_{uuid.uuid4().hex[:12]}@example.com"
+    response = client.post("/v1/auth/register", json={
+        "email": email, "password": "Str0ng-Passphrase-2026"
+    })
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+def test_envelope_roundtrip_and_rotation():
+    user_id = str(uuid.uuid4())
+    master = get_settings().app_master_key
+    envelope, dek = seal_user_key(user_id, SECRET, master)
+    assert SECRET.encode() not in envelope.dek_encrypted
+    assert SECRET.encode() not in envelope.key_encrypted
+    unwrapped = unwrap_dek(user_id, envelope.dek_encrypted, envelope.dek_nonce, master)
+    assert unwrapped == dek
+    assert open_user_key(user_id, envelope.key_encrypted, envelope.key_nonce, unwrapped) == SECRET
+    rotated, _ = seal_user_key(user_id, SECRET, master)
+    assert rotated.dek_nonce != envelope.dek_nonce
+    assert rotated.key_nonce != envelope.key_nonce
+
+
+def test_mask_key_never_shows_more_than_last_four():
+    assert mask_key(SECRET) == "****9876"
+    assert mask_key("abcd") == "****"
+
+
+def test_put_and_get_key_return_mask_only():
+    with TestClient(app) as client:
+        data = _register(client)
+        headers = {"Authorization": f"Bearer {data['access_token']}"}
+        put = client.put("/v1/account/key", json={"api_key": SECRET}, headers=headers)
+        assert put.status_code == 200, put.text
+        assert SECRET not in put.text
+        assert put.json()["data"]["llm_key_mask"] == "****9876"
+        fetched = client.get("/v1/account/key", headers=headers)
+    assert fetched.status_code == 200
+    assert SECRET not in fetched.text
+    assert fetched.json()["data"]["configured"] is True
+
+
+def test_stored_rows_contain_no_plaintext():
+    with TestClient(app) as client:
+        data = _register(client)
+        client.put("/v1/account/key", json={"api_key": SECRET},
+                   headers={"Authorization": f"Bearer {data['access_token']}"})
+        with get_engine().connect() as connection:
+            row = connection.execute(
+                select(UserKey.dek_encrypted, UserKey.dek_nonce,
+                       UserKey.llm_key_encrypted, UserKey.llm_key_nonce,
+                       UserKey.llm_key_mask).where(UserKey.user_id == data["user_id"])
+            ).one()
+            blobs = [row.dek_encrypted, row.dek_nonce, row.llm_key_encrypted, row.llm_key_nonce]
+    assert all(SECRET.encode() not in blob for blob in blobs)
+    assert row.llm_key_mask == "****9876"
+
+
+def test_key_status_is_per_user():
+    with TestClient(app) as client:
+        first = _register(client)
+        second = _register(client)
+        client.put("/v1/account/key", json={"api_key": SECRET}, headers={
+            "Authorization": f"Bearer {first['access_token']}"
+        })
+        other = client.get("/v1/account/key", headers={
+            "Authorization": f"Bearer {second['access_token']}"
+        })
+    assert other.status_code == 200
+    assert other.json()["data"]["configured"] is False
+
+
+def test_delete_key_removes_configuration():
+    with TestClient(app) as client:
+        data = _register(client)
+        headers = {"Authorization": f"Bearer {data['access_token']}"}
+        client.put("/v1/account/key", json={"api_key": SECRET}, headers=headers)
+        deleted = client.delete("/v1/account/key", headers=headers)
+        status = client.get("/v1/account/key", headers=headers)
+    assert deleted.status_code == 200
+    assert status.json()["data"]["configured"] is False
+
+
+def test_missing_key_degrades_infer_with_50302():
+    with TestClient(app) as client:
+        data = _register(client)
+        response = client.post("/v1/agent/infer", json=VALID, headers={
+            "Authorization": f"Bearer {data['access_token']}"
+        })
+    assert response.status_code == 200
+    assert response.json()["error_code"] == "50302"
+    assert response.json()["data"] is None
+
+
+def test_tampered_ciphertext_degrades_infer():
+    with TestClient(app) as client:
+        data = _register(client)
+        headers = {"Authorization": f"Bearer {data['access_token']}"}
+        client.put("/v1/account/key", json={"api_key": SECRET}, headers=headers)
+        with get_engine().begin() as connection:
+            connection.execute(
+                update(UserKey).where(UserKey.user_id == data["user_id"]).values(
+                    llm_key_encrypted=b"\x00" * 16
+                )
+            )
+        response = client.post("/v1/agent/infer", json=VALID, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["error_code"] == "50302"
+
+
+def test_prefs_roundtrip():
+    with TestClient(app) as client:
+        data = _register(client)
+        headers = {"Authorization": f"Bearer {data['access_token']}"}
+        initial = client.get("/v1/account/prefs", headers=headers)
+        updated = client.put("/v1/account/prefs", headers=headers, json={
+            "gateway_enabled": True, "model": "my-model"
+        })
+        fetched = client.get("/v1/account/prefs", headers=headers)
+    assert initial.json()["data"] == {"gateway_enabled": False, "model": ""}
+    assert updated.status_code == 200
+    assert fetched.json()["data"] == {"gateway_enabled": True, "model": "my-model"}

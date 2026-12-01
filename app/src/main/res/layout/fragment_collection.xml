@@ -52,7 +52,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="应用没有网络权限。短信和通知原文不会保存；系统只提取金额、商户、分类、时间和来源，并写入本机私有数据库。"
+                    android:text="短信和通知原文不会保存；系统只提取金额、商户、分类、时间和来源，并写入本机私有数据库。3.0.0 起联网能力默认关闭，只有你在助手页主动同意后才会发送枚举化信息。"
                     android:textColor="@color/muted"
                     android:textSize="11sp"
                     android:lineSpacingExtra="3dp" />
@@ -206,6 +206,15 @@
                     android:textStyle="bold" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_about"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/assistant_about"
+            android:textSize="12sp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/button_clear"

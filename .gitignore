@@ -12,3 +12,13 @@ captures/
 *.keystore
 *.jks
 *.hprof
+.env
+agent-server/.env
+agent-server/data/
+*.db
+.pytest_cache/
+__pycache__/
+*.pyc
+
+# 本机无线调试设备地址
+tools/adb-wireless.cfg
