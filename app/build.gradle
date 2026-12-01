@@ -23,6 +23,10 @@ android {
 
     buildTypes {
         release {
+            // Personal distribution: sign release builds with the debug key so the
+            // APK can upgrade in place over existing installs (same signature,
+            // no uninstall / no local ledger data loss).
+            signingConfig signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
