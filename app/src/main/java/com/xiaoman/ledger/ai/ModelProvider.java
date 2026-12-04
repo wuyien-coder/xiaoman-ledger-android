@@ -4,7 +4,9 @@ package com.xiaoman.ledger.ai;
 public enum ModelProvider {
     DEEPSEEK("deepseek", "DeepSeek", "https://api.deepseek.com", "deepseek-flash"),
     QWEN("qwen", "通义千问", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen-plus"),
-    CUSTOM("custom", "自定义 OpenAI 兼容接口", "https://api.openai.com/v1", "gpt-4o-mini");
+    CUSTOM("custom", "自定义 OpenAI 兼容接口", "https://api.openai.com/v1", "gpt-4o-mini"),
+    /** Local Mastra agent service for development; default base URL targets the Android emulator host. */
+    MASTRA("mastra", "Mastra 智能体服务（开发）", "http://10.0.2.2:4111", "xiaomanAgent");
 
     private final String id;
     private final String displayName;

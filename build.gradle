@@ -1,3 +1,10 @@
 plugins {
     id("com.android.application") version "8.7.3" apply false
 }
+
+// Windows 中文路径下，Gradle 以 UTF-8 写 worker @argfile，而 JVM 按平台编码（GBK）
+// 读取，导致类路径中的中文目录乱码、单元测试报 ClassNotFoundException。
+// 把构建输出放到纯 ASCII 路径即可规避；源码与项目位置不受影响。
+subprojects {
+    buildDir = "C:/xiaoman-build/${project.name}"
+}

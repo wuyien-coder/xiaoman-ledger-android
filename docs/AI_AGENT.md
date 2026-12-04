@@ -72,10 +72,20 @@
 - 云端备份与多设备同步，采用端到端加密和明确授权。
 
 ## 9. 多模型服务商配置
-- 内置 DeepSeek（默认模型 ID：deepseek-flash）、通义千问（默认模型 ID：qwen-plus）和自定义 OpenAI 兼容接口。
+- 内置 DeepSeek（默认模型 ID：deepseek-flash）、通义千问（默认模型 ID：qwen-plus）、自定义 OpenAI 兼容接口和 Mastra 智能体服务（开发模式）。
 - 各服务商分别保存 Base URL、模型 ID 和 API Key；切换服务商不会覆盖其他服务商的配置。
 - API Key 使用 Android Keystore AES-GCM 加密后保存在本机 SharedPreferences；仓库和日志不包含用户密钥。
 - “测试连接”只发送固定短消息，不发送账单、会话或记忆；正式对话仍需用户确认数据共享。
 - DeepSeek 和百炼兼容接口的工具调用能力与具体模型版本/账户权限有关；如工具调用不可用，可更换服务商支持的模型 ID。
 - 通义千问默认使用百炼新加坡 OpenAI 兼容 Base URL；如果 API Key 属于其他地域或业务空间，应在控制台按 Key 所属地域调整 Base URL，二者必须匹配。
 - 本版是个人使用的客户端直连模式。API Key 虽由 Android Keystore 加密，但客户端仍不适合公开给大量用户分发；公开服务应改为后端代理。
+
+## 10. Mastra 智能体服务模式（开发）
+
+将 AI 编排接入本机运行的 Mastra 服务（仓库外层 `mastra-poc/` 项目）：
+
+- 服务商切换到“Mastra 智能体服务（开发）”；Base URL 填服务地址：Android 模拟器默认 `http://10.0.2.2:4111`（主机回环），真机填电脑局域网 IP（如 `http://192.168.3.19:4111`）；“模型名称”处填智能体 ID（默认 `xiaomanAgent`）。
+- 请求走 `POST {base}/api/agents/{agent}/generate`，服务端持有模型 API Key，App 不配置密钥。
+- 账本摘要（月度收支、长期记忆提示）仍在设备端计算，附加在最新用户消息的「账本数据」段中；智能体按约定以该数据为准，不调用服务端演示工具。
+- 该模式下图表工具不可用（工具仍在设备端、服务端返回模拟数据），图表相关回答只基于摘要文本。
+- 明文 HTTP 仅在 Debug 构建允许（`app/src/debug/AndroidManifest.xml` 覆盖）；Release 构建保持强制 HTTPS，正式部署需为服务端配置 TLS。

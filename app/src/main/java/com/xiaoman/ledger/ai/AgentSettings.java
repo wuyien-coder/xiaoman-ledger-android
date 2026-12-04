@@ -69,17 +69,21 @@ public final class AgentSettings {
         String normalizedUrl = baseUrl == null ? "" : baseUrl.trim().replaceAll("/+$", "");
         String normalizedModel = model == null ? "" : model.trim();
         if (normalizedUrl.isEmpty() || normalizedModel.isEmpty()) {
-            throw new IllegalArgumentException("请填写 API 地址和模型名称");
+            throw new IllegalArgumentException("请填写服务地址和模型/智能体名称");
         }
         validateBaseUrl(normalizedUrl);
-        String previousUrl = getBaseUrl() == null ? "" : getBaseUrl().trim().replaceAll("/+$", "");
-        if (!normalizedUrl.equals(previousUrl) && (apiKey == null || apiKey.trim().isEmpty())) {
-            throw new IllegalArgumentException("更改 API 地址后，请重新填写该服务对应的 API Key");
+        boolean mastra = ModelProvider.fromId(getProviderId()) == ModelProvider.MASTRA;
+        if (!mastra) {
+            String previousUrl = getBaseUrl() == null ? "" : getBaseUrl().trim().replaceAll("/+$", "");
+            if (!normalizedUrl.equals(previousUrl) && (apiKey == null || apiKey.trim().isEmpty())) {
+                throw new IllegalArgumentException("更改 API 地址后，请重新填写该服务对应的 API Key");
+            }
         }
         SharedPreferences.Editor editor = prefs.edit()
                 .putString(profileKey("base_url"), normalizedUrl)
                 .putString(profileKey("model"), normalizedModel);
-        if (apiKey != null && !apiKey.trim().isEmpty()) {
+        // Mastra development service needs no API key; direct model providers store theirs encrypted.
+        if (!mastra && apiKey != null && !apiKey.trim().isEmpty()) {
             editor.putString(profileKey("secret"), encrypt(apiKey.trim()));
         }
         editor.apply();
@@ -102,11 +106,17 @@ public final class AgentSettings {
     }
 
     private void validateBaseUrl(String value) {
+        // The local Mastra development service runs over plain http on the LAN.
+        boolean allowHttp = ModelProvider.fromId(getProviderId()) == ModelProvider.MASTRA;
         try {
             URI uri = new URI(value);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+            String scheme = uri.getScheme();
+            boolean schemeOk = "https".equalsIgnoreCase(scheme) || (allowHttp && "http".equalsIgnoreCase(scheme));
+            if (!schemeOk || uri.getHost() == null
                     || uri.getUserInfo() != null || uri.getFragment() != null || uri.getQuery() != null) {
-                throw new IllegalArgumentException("API 地址必须是有效的 HTTPS 地址，不能包含账号、查询参数或片段");
+                throw new IllegalArgumentException(allowHttp
+                        ? "智能体服务地址必须是有效的 http(s) 地址（开发模式允许局域网 http）"
+                        : "API 地址必须是有效的 HTTPS 地址，不能包含账号、查询参数或片段");
             }
         } catch (URISyntaxException exception) {
             throw new IllegalArgumentException("API 地址格式无效", exception);

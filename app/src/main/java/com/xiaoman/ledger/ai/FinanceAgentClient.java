@@ -64,6 +64,70 @@ public final class FinanceAgentClient {
         return askDetailed(baseUrl, model, apiKey, conversation).answer;
     }
 
+    /** Tests connectivity to a Mastra agent service through its generate endpoint (no API key involved). */
+    public String testMastraConnection(String baseUrl, String agentName) throws Exception {
+        if (agentName == null || agentName.trim().isEmpty()) throw new IllegalArgumentException("请填写智能体名称");
+        JSONObject payload = new JSONObject().put("messages", new JSONArray().put(new JSONObject()
+                .put("role", "user").put("content", "请只回复：连接成功")));
+        Request request = new Request.Builder().url(mastraEndpoint(baseUrl, agentName))
+                .header("Content-Type", "application/json")
+                .post(RequestBody.create(payload.toString(), JSON)).build();
+        try (Response response = http.newCall(request).execute()) {
+            String body = response.body() == null ? "" : response.body().string();
+            if (!response.isSuccessful()) throw new IOException("智能体服务返回 HTTP " + response.code() + "：" + shortError(body));
+            String answer = new JSONObject(body).optString("text", "").trim();
+            if (answer.isEmpty()) throw new IOException("服务已响应，但没有返回智能体内容");
+            return "连接成功：" + answer;
+        }
+    }
+
+    /**
+     * Sends the conversation to a Mastra agent service. Ledger context is computed locally and
+     * attached to the latest user message; the agent service never writes to the local ledger.
+     */
+    public AgentResult askMastraDetailed(String baseUrl, String agentName, JSONArray conversation) throws Exception {
+        if (agentName == null || agentName.trim().isEmpty()) throw new IllegalArgumentException("请填写智能体名称");
+        StringBuilder context = new StringBuilder();
+        try {
+            context.append("\n\n[账本数据]\n")
+                    .append("以下是设备端本地账本的汇总统计，回答时请以此数据为准：\n")
+                    .append(tools.localSnapshot()).append("\n").append(tools.memoryContext());
+        } catch (Exception ignored) { }
+        JSONArray messages = new JSONArray();
+        for (int i = 0; i < conversation.length(); i++) {
+            JSONObject item = new JSONObject(conversation.getJSONObject(i).toString());
+            boolean latestUser = i == conversation.length() - 1 && "user".equals(item.optString("role"));
+            if (latestUser) item.put("content", item.optString("content", "") + context);
+            messages.put(item);
+        }
+        Request request = new Request.Builder().url(mastraEndpoint(baseUrl, agentName))
+                .header("Content-Type", "application/json")
+                .post(RequestBody.create(messages.toString(), JSON)).build();
+        try (Response response = http.newCall(request).execute()) {
+            String body = response.body() == null ? "" : response.body().string();
+            if (!response.isSuccessful()) throw new IOException("智能体服务返回 HTTP " + response.code() + "：" + shortError(body));
+            String answer = new JSONObject(body).optString("text", "").trim();
+            if (answer.isEmpty()) answer = "智能体没有返回文本，请换一种问法或检查服务状态。";
+            return new AgentResult(answer, new JSONArray());
+        }
+    }
+
+    private String mastraEndpoint(String baseUrl, String agentName) {
+        String value = baseUrl == null ? "" : baseUrl.trim().replaceAll("/+$", "");
+        try {
+            URI uri = new URI(value);
+            String scheme = uri.getScheme();
+            boolean schemeOk = "https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme);
+            if (!schemeOk || uri.getHost() == null || uri.getUserInfo() != null
+                    || uri.getFragment() != null || uri.getQuery() != null) {
+                throw new IllegalArgumentException("智能体服务地址必须是有效的 http(s) 地址");
+            }
+        } catch (URISyntaxException exception) {
+            throw new IllegalArgumentException("智能体服务地址格式无效", exception);
+        }
+        return value + "/api/agents/" + agentName.trim() + "/generate";
+    }
+
     public AgentResult askDetailed(String baseUrl, String model, String apiKey, JSONArray conversation) throws Exception {
         if (apiKey == null || apiKey.trim().isEmpty()) throw new IllegalArgumentException("请先配置 API Key");
         if (model == null || model.trim().isEmpty()) throw new IllegalArgumentException("请填写模型名称");

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug-only override: allow cleartext http so the app can reach a local
+     Mastra agent service on the developer's machine (emulator 10.0.2.2 or LAN IP).
+     Release builds keep usesCleartextTraffic="false" from the main manifest. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:usesCleartextTraffic="true"
+        tools:replace="android:usesCleartextTraffic" />
+
+</manifest>

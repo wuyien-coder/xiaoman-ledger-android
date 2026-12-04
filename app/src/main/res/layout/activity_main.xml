@@ -21,6 +21,14 @@
         android:text="✦ 小满智能助理"
         android:textColor="@color/green_primary" />
 
+    <Button
+        android:id="@+id/btn_import_csv"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:text="导入 CSV 账单" />
+
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
         android:id="@+id/fab_add"
         android:layout_width="wrap_content"

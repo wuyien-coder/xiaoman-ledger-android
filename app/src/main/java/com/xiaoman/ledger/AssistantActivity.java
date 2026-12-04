@@ -247,8 +247,20 @@ public class AssistantActivity extends AppCompatActivity {
         refreshApiKeyHint();
     }
 
+    private boolean isMastraProvider() {
+        return "mastra".equals(settings.getProviderId());
+    }
+
     private void refreshApiKeyHint() {
-        apiKey.setHint(settings.hasApiKey() ? "已保存 API Key，留空则沿用" : "填写该服务商 API Key");
+        if (isMastraProvider()) {
+            apiKey.setHint("智能体服务无需 API Key");
+            baseUrl.setHint("智能体服务地址，如 http://192.168.3.19:4111");
+            model.setHint("智能体名称，如 xiaomanAgent");
+        } else {
+            apiKey.setHint(settings.hasApiKey() ? "已保存 API Key，留空则沿用" : "填写该服务商 API Key");
+            baseUrl.setHint("模型服务 HTTPS Base URL");
+            model.setHint("模型名称");
+        }
     }
 
     private void confirmAndTestConnection() {
@@ -271,8 +283,13 @@ public class AssistantActivity extends AppCompatActivity {
                     status.setText("正在测试 " + ModelProvider.fromId(settings.getProviderId()).getDisplayName() + " 连接…");
                     executor.execute(() -> {
                         try {
-                            String key = settings.getApiKey();
-                            String result = agent.testConnection(endpoint, modelName, key);
+                            String result;
+                            if (isMastraProvider()) {
+                                result = agent.testMastraConnection(endpoint, modelName);
+                            } else {
+                                String key = settings.getApiKey();
+                                result = agent.testConnection(endpoint, modelName, key);
+                            }
                             runOnUiThread(() -> {
                                 if (isFinishing() || isDestroyed()) return;
                                 status.setText(result);
@@ -291,7 +308,7 @@ public class AssistantActivity extends AppCompatActivity {
     }
     private void confirmAndSend() {
         String endpoint = normalizeEndpointForConsent(baseUrl.getText().toString());
-        if (!endpoint.equals(normalizeEndpointForConsent(settings.getBaseUrl()))
+        if (!isMastraProvider() && !endpoint.equals(normalizeEndpointForConsent(settings.getBaseUrl()))
                 && apiKey.getText().toString().trim().isEmpty()) {
             apiKey.setError("更换模型服务地址后，请先填写该服务的 API Key");
             return;
@@ -323,7 +340,7 @@ public class AssistantActivity extends AppCompatActivity {
         String endpoint = baseUrl.getText().toString().trim();
         String modelName = model.getText().toString().trim();
         String typedKey = apiKey.getText().toString().trim();
-        if (typedKey.isEmpty() && !normalizeEndpointForConsent(endpoint)
+        if (!isMastraProvider() && typedKey.isEmpty() && !normalizeEndpointForConsent(endpoint)
                 .equals(normalizeEndpointForConsent(settings.getBaseUrl()))) {
             apiKey.setError("更换模型服务地址后，请先填写该服务的 API Key");
             Toast.makeText(this, "请填写新服务商 API Key", Toast.LENGTH_LONG).show();
@@ -337,11 +354,16 @@ public class AssistantActivity extends AppCompatActivity {
         executor.execute(() -> {
             try {
                 settings.save(endpoint, modelName, typedKey);
-                String key = settings.getApiKey();
                 JSONArray requestHistory = new JSONArray();
                 for (int i = 0; i < conversation.length(); i++) requestHistory.put(conversation.getJSONObject(i));
                 requestHistory.put(new JSONObject().put("role", "user").put("content", text));
-                FinanceAgentClient.AgentResult result = agent.askDetailed(endpoint, modelName, key, requestHistory);
+                FinanceAgentClient.AgentResult result;
+                if (isMastraProvider()) {
+                    result = agent.askMastraDetailed(endpoint, modelName, requestHistory);
+                } else {
+                    String key = settings.getApiKey();
+                    result = agent.askDetailed(endpoint, modelName, key, requestHistory);
+                }
                 String answer = result.answer;
                 sessions.appendPair(text, answer);
                 conversation.put(new JSONObject().put("role", "user").put("content", text));
